@@ -239,6 +239,13 @@
       "when": 1795814147290,
       "tag": "0033_ai_model_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1795868700000,
+      "tag": "0034_ocr_recovery_policy",
+      "breakpoints": true
     }
   ]
 }

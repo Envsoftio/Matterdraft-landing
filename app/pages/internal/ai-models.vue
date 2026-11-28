@@ -5,6 +5,23 @@ definePageMeta({ layout: false, pageTransition: false })
 usePrivatePageSeo('AI models', 'Manage local AI model downloads for MatterDraft Studio.')
 
 const { data, error, refresh, pending } = useDashboardFetch('/api/internal/ai-models')
+const ocrPending = ref(false)
+const ocrError = ref('')
+async function changeOcrRecovery(control: 'download' | 'execution', enabled: boolean) {
+  ocrPending.value = true
+  ocrError.value = ''
+  try {
+    await $fetch('/api/internal/ai-models', {
+      method: 'POST',
+      body: { action: 'ocr_recovery_policy', control, enabled },
+    })
+    await refresh()
+  } catch (error) {
+    ocrError.value = parseApiError(error).text
+  } finally {
+    ocrPending.value = false
+  }
+}
 const reportDays = ref('30')
 const reportPage = ref(1)
 const reportInstallation = ref('')
@@ -97,6 +114,46 @@ function pageReports(offset: number) {
         <button type="button" class="portal-link ml-2" @click="refresh()">Try again</button>
       </div>
       <PortalAiModelRegistry v-else-if="data" :models="data.models" :refresh="refresh" />
+      <section
+        v-if="data?.ocrRecovery"
+        class="mt-6 border border-studio-rule p-4 sm:p-6"
+        aria-labelledby="ocr-recovery-heading"
+      >
+        <h2 id="ocr-recovery-heading" class="text-xl font-semibold">OCR recovery</h2>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <p class="text-sm">
+            Model downloads are {{ data.ocrRecovery.download_enabled ? 'open' : 'paused' }}.
+          </p>
+          <button
+            type="button"
+            class="portal-button-secondary"
+            :disabled="ocrPending"
+            @click="changeOcrRecovery('download', !data.ocrRecovery.download_enabled)"
+          >
+            {{ data.ocrRecovery.download_enabled ? 'Pause downloads' : 'Allow downloads' }}
+          </button>
+        </div>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="text-sm">
+              Execution of installed models is
+              {{ data.ocrRecovery.execution_enabled ? 'allowed' : 'paused' }}.
+            </p>
+            <p class="text-sm text-studio-muted">
+              Offline devices can use their last policy for up to 24 hours.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="portal-button-secondary"
+            :disabled="ocrPending"
+            @click="changeOcrRecovery('execution', !data.ocrRecovery.execution_enabled)"
+          >
+            {{ data.ocrRecovery.execution_enabled ? 'Pause execution' : 'Allow execution' }}
+          </button>
+        </div>
+        <p v-if="ocrError" role="alert" class="portal-error mt-4">{{ ocrError }}</p>
+      </section>
       <section
         class="mt-6 border border-studio-rule p-4 sm:p-6"
         aria-labelledby="ai-report-heading"

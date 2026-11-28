@@ -559,3 +559,19 @@ export const aiCompatibleProfile = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.runtimeSha256, table.modelSha256] })],
 )
+
+export const ocrRecoveryPolicy = sqliteTable(
+  'ocr_recovery_policy',
+  {
+    id: integer('id').primaryKey(),
+    downloadEnabled: integer('download_enabled', { mode: 'boolean' }).notNull().default(false),
+    executionEnabled: integer('execution_enabled', { mode: 'boolean' }).notNull().default(false),
+    updatedAt: integer('updated_at').notNull(),
+    updatedByUserId: text('updated_by_user_id').notNull(),
+  },
+  (table) => [
+    check('ocr_recovery_policy_singleton', sql`${table.id} = 1`),
+    check('ocr_recovery_policy_download_boolean', sql`${table.downloadEnabled} IN (0, 1)`),
+    check('ocr_recovery_policy_execution_boolean', sql`${table.executionEnabled} IN (0, 1)`),
+  ],
+)
