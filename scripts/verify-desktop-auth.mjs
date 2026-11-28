@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID, verify } from 'node:crypto'
 import { createClient } from '@libsql/client'
+import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
 
 const origin = process.env.PORTAL_CHECK_URL || 'http://127.0.0.1:3012'
 const database = process.env.PORTAL_CHECK_DATABASE || ''
@@ -175,6 +176,36 @@ try {
   assert.deepEqual((await trialProfileResponse.json()).matterdraft_trials.expiries, {})
   console.log('PASS migrated public client and retired portal trial-start route')
 
+  if (process.env.PORTAL_CHECK_INSTALLERS === '1') {
+    const endpoint = '/api/desktop/updates/unsigned'
+    const binary = `${endpoint}/v0.1.1-unsigned.7/darwin-aarch64`
+    const updates = (path, token = tokens.access_token) =>
+      fetch(origin + path, {
+        redirect: 'manual',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+    assert.equal((await updates(endpoint, '')).status, 401)
+    assert.equal((await updates(endpoint, 'invalid-token')).status, 401)
+    assert.equal((await updates(binary, '')).status, 401)
+    const response = await updates(endpoint)
+    assert.equal(response.status, 200, await response.clone().text())
+    assert.match(response.headers.get('cache-control'), /no-store/)
+    const manifest = await response.json()
+    assert.equal(manifest.version, '0.1.1-unsigned.7')
+    assert.deepEqual(manifest.platforms['darwin-aarch64'], {
+      signature: 'fixture-signature',
+      url: origin + binary,
+    })
+    const download = await updates(binary)
+    assert.equal(download.status, 302)
+    assert.equal(
+      download.headers.get('location'),
+      'https://release-assets.githubusercontent.com/v0.1.1-unsigned.7/MatterDraft-Studio-0.1.1-macOS-arm64.app.tar.gz',
+    )
+    assert.match(download.headers.get('cache-control'), /no-store/)
+    console.log('PASS private updater manifest and binary require a desktop OAuth session')
+  }
+
   if (process.env.PORTAL_CHECK_VAULT_RECOVERY === 'true') {
     const vaultId = randomBytes(32).toString('hex')
     const recoveryKey = randomBytes(32).toString('hex')
@@ -234,7 +265,9 @@ try {
     const repeated = await requestTrial()
     assert.equal(repeated.status, 200)
     assert.equal((await repeated.json()).expiresAt, expiresAt)
-    console.log('PASS desktop OAuth routes issue a signed account grant and preserve expiry on retry')
+    console.log(
+      'PASS desktop OAuth routes issue a signed account grant and preserve expiry on retry',
+    )
   }
 
   const wrongVerifier = await exchange(await codeFor(), {
@@ -301,6 +334,233 @@ try {
   }
   assert.equal((await exchange(attempt)).status, 400, 'Authorization codes are single-use')
   console.log('PASS refresh rotation, disabled-client rejection, and code replay rejection')
+
+  if (process.env.MATTERDRAFT_AI_REPORTING_ENABLED === 'true') {
+    const exchangeResult = await exchange(await codeFor())
+    assert.equal(exchangeResult.status, 200)
+    const { access_token: accessToken } = await exchangeResult.json()
+    const desktop = (path, body, token = accessToken) =>
+      fetch(`${origin}/api/desktop/${path}`, {
+        method: body ? 'POST' : 'GET',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    assert.equal((await call('/api/internal/ai-reporting')).status, 403)
+    assert.equal((await call('/api/internal/ai-analytics')).status, 403)
+    const installationId = randomUUID()
+    const event = {
+      id: randomUUID(),
+      kind: 'test_passed',
+      hour: Math.floor(Date.now() / 3_600_000),
+    }
+    const report = {
+      action: 'report',
+      accountId: personal.id,
+      installationId,
+      consentVersion: 1,
+      events: [event],
+    }
+    assert.equal((await desktop('ai-reporting', report)).status, 403)
+    const optIn = await desktop('ai-reporting', {
+      action: 'consent',
+      accountId: personal.id,
+      installationId,
+      enabled: true,
+    })
+    assert.equal(optIn.status, 200, await optIn.clone().text())
+    assert.equal(
+      (
+        await desktop('ai-reporting', {
+          ...report,
+          events: [{ ...event, prompt: 'rejected by schema' }],
+        })
+      ).status,
+      422,
+    )
+    assert.equal(
+      (await desktop('ai-reporting', { ...report, accountId: 'other-account' })).status,
+      403,
+    )
+    assert.equal((await desktop('ai-reporting', report)).status, 200)
+    assert.equal((await desktop('ai-reporting', report)).status, 200)
+    assert.equal((await db.execute('SELECT COUNT(*) AS n FROM ai_reporting_event')).rows[0].n, 1)
+    const customerCookie = cookie
+    const staffLogin = async (role = 'super_admin') => {
+      const email = `report-admin-${randomUUID()}@example.test`
+      const signup = await call('/api/auth/sign-up/email', {
+        method: 'POST',
+        body: { name: 'Synthetic AI administrator', email, password },
+        session: false,
+      })
+      assert.equal(signup.status, 200)
+      await db.execute({ sql: 'UPDATE user SET email_verified = 1 WHERE email = ?', args: [email] })
+      await db.execute({
+        sql: 'INSERT INTO staff_access (user_id, role, active, created_at) SELECT id, ?, 1, ? FROM user WHERE email = ?',
+        args: [role, Date.now(), email],
+      })
+      const login = await call('/api/auth/sign-in/email', {
+        method: 'POST',
+        body: { email, password },
+        session: false,
+      })
+      assert.equal(login.status, 200)
+      return login.headers
+        .getSetCookie()
+        .map((item) => item.split(';')[0])
+        .join('; ')
+    }
+    try {
+      cookie = await staffLogin()
+      const diagnostics = await call('/api/internal/ai-reporting')
+      assert.equal(diagnostics.status, 200)
+      assert.equal((await diagnostics.json()).installations[0].diagnostic, 'test_passed')
+      assert.equal(
+        (await desktop('ai-reporting', { action: 'delete', accountId: personal.id })).status,
+        200,
+      )
+      assert.equal((await desktop('ai-reporting', report)).status, 403)
+      assert.deepEqual((await (await call('/api/internal/ai-reporting')).json()).installations, [])
+
+      const hourMs = 3_600_000
+      const closedHour = Math.floor(Date.now() / hourMs) - 1
+      const now = (closedHour + 1) * hourMs
+      for (let index = 0; index < 5; index += 1) {
+        const id = randomUUID()
+        const account = randomUUID()
+        await db.batch(
+          [
+            {
+              sql: "INSERT INTO customer_account (id,name,account_type,created_at) VALUES (?, 'Synthetic alert account', 'personal', ?)",
+              args: [account, now],
+            },
+            {
+              sql: "INSERT INTO account_membership (account_id,user_id,role,created_at) VALUES (?, ?, 'owner', ?)",
+              args: [account, user.id, now],
+            },
+            {
+              sql: 'INSERT INTO ai_reporting_installation (id,account_id,user_id,enabled,consent_version,updated_at) VALUES (?, ?, ?, 1, 1, ?)',
+              args: [id, account, user.id, now],
+            },
+            ...Array.from({ length: 2 }, () => ({
+              sql: "INSERT INTO ai_reporting_event (installation_id,id,model_id,kind,hour,received_at) VALUES (?, ?, 'qwen3.5-2b-q4-k-m', 'download_integrity', ?, ?)",
+              args: [id, randomUUID(), closedHour, closedHour * hourMs],
+            })),
+          ],
+          'write',
+        )
+      }
+      const expected = [
+        { metric: 'artifact_verification_failures', windowStart: closedHour * hourMs, count: 10 },
+      ]
+      const localAlerts = []
+      await runAiHealthAlerts(db, now, (alert) => localAlerts.push(alert))
+      assert.deepEqual(localAlerts, expected)
+      await runAiHealthAlerts(db, now)
+      await runAiHealthAlerts(db, now)
+      assert.equal((await call('/api/internal/ai-analytics', { session: false })).status, 401)
+      cookie = await staffLogin('product_analyst')
+      assert.equal((await call('/api/internal/ai-reporting')).status, 403)
+      const analytics = await call('/api/internal/ai-analytics')
+      assert.equal(analytics.status, 200)
+      assert.deepEqual((await analytics.json()).healthAlerts, expected)
+      console.log('PASS aggregate AI health spike test sink, deduplication, and analytics access')
+    } finally {
+      cookie = customerCookie
+    }
+    console.log('PASS scoped OAuth reporting, retries, and deletion')
+  }
+
+  if (process.env.PORTAL_CHECK_AI_MODELS === 'true') {
+    const endpoint = '/api/internal/ai-models'
+    const modelToken = await exchange(await codeFor())
+    assert.equal(modelToken.status, 200)
+    const { access_token: modelAccessToken } = await modelToken.json()
+    const offer = (token = modelAccessToken, catalog = false) =>
+      fetch(`${origin}/api/desktop/ai-model${catalog ? '?models=1' : ''}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+    const setEnabled = (enabled) => call(endpoint, { method: 'POST', body: { enabled } })
+    assert.equal((await offer('')).status, 401)
+    const initial = await offer()
+    assert.equal(initial.status, 200, await initial.clone().text())
+    assert.equal((await initial.json()).enabled, false)
+    assert.equal((await call(endpoint, { session: false })).status, 401)
+    assert.equal((await call(endpoint)).status, 403)
+    assert.equal((await setEnabled(true)).status, 403)
+    const customerCookie = cookie
+    const staffEmail = `ai-admin-${randomUUID()}@example.test`
+    assert.equal(
+      (
+        await call('/api/auth/sign-up/email', {
+          method: 'POST',
+          body: { name: 'AI verification admin', email: staffEmail, password },
+          session: false,
+        })
+      ).status,
+      200,
+    )
+    await db.execute({
+      sql: 'UPDATE user SET email_verified = 1 WHERE email = ?',
+      args: [staffEmail],
+    })
+    const staff = (
+      await db.execute({ sql: 'SELECT id FROM user WHERE email = ?', args: [staffEmail] })
+    ).rows[0]
+    const login = await call('/api/auth/sign-in/email', {
+      method: 'POST',
+      body: { email: staffEmail, password },
+      session: false,
+    })
+    assert.equal(login.status, 200)
+    cookie = login.headers
+      .getSetCookie()
+      .map((item) => item.split(';')[0])
+      .join('; ')
+    try {
+      await db.execute({
+        sql: "INSERT INTO staff_access (user_id, role, active, created_at) VALUES (?, 'support_operator', 1, ?)",
+        args: [staff.id, Date.now()],
+      })
+      assert.equal((await call(endpoint)).status, 403)
+      assert.equal((await setEnabled(true)).status, 403)
+      await db.execute({
+        sql: "UPDATE staff_access SET role = 'super_admin' WHERE user_id = ?",
+        args: [staff.id],
+      })
+      assert.equal((await call(endpoint)).status, 200)
+      assert.equal((await setEnabled('true')).status, 422)
+      assert.equal((await (await setEnabled(true)).json()).enabled, true)
+      assert.equal((await (await offer()).json()).enabled, true)
+      assert.equal((await offer('', true)).status, 401)
+      const modelCatalog = await offer(modelAccessToken, true)
+      assert.equal(modelCatalog.status, 200)
+      const offerBody = await modelCatalog.json()
+      assert.deepEqual(
+        offerBody.models.filter((model) => model.download_enabled).map((model) => model.tier),
+        ['essential'],
+      )
+      const publicOffer = await call('/api/ai/model-catalog', { session: false })
+      assert.equal(publicOffer.status, 200)
+      assert.deepEqual(await publicOffer.json(), offerBody)
+      assert.equal((await setEnabled(true)).status, 200)
+      assert.equal((await (await setEnabled(false)).json()).enabled, false)
+      assert.equal((await (await offer()).json()).enabled, false)
+      const audit = await db.execute({
+        sql: "SELECT event_type FROM audit_event WHERE actor_user_id = ? AND subject_type = 'ai_model' ORDER BY rowid",
+        args: [staff.id],
+      })
+      assert.deepEqual(
+        audit.rows.map((row) => row.event_type),
+        ['ai_model.publish', 'ai_model.pause'],
+      )
+    } finally {
+      cookie = customerCookie
+    }
+    console.log('PASS super-admin model availability, desktop delivery, staff roles, and audit')
+  }
 
   await db.execute({
     sql: "INSERT INTO staff_access (user_id, role, active, created_at) VALUES (?, 'super_admin', 1, ?)",

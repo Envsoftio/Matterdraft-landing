@@ -42,7 +42,9 @@ export const staffAccess = sqliteTable('staff_access', {
   userId: text('user_id')
     .primaryKey()
     .references(() => user.id, { onDelete: 'cascade' }),
-  role: text('role', { enum: ['super_admin', 'support_operator', 'billing_operator'] }).notNull(),
+  role: text('role', {
+    enum: ['super_admin', 'support_operator', 'billing_operator', 'product_analyst'],
+  }).notNull(),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   createdAt: integer('created_at').notNull(),
 })
@@ -310,3 +312,250 @@ export const vaultRecoveryAttempt = sqliteTable('vault_recovery_attempt', {
   windowStartedAt: integer('window_started_at').notNull(),
   attempts: integer('attempts').notNull(),
 })
+
+export const aiModel = sqliteTable('ai_model', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  mode: text('mode').notNull(),
+  artifactUrl: text('artifact_url'),
+  artifactRevision: text('artifact_revision'),
+  artifactBytes: integer('artifact_bytes'),
+  artifactSha256: text('artifact_sha256'),
+  artifactLicense: text('artifact_license'),
+  revision: integer('revision').notNull(),
+})
+
+export const aiModelAvailability = sqliteTable('ai_model_availability', {
+  modelId: text('model_id').primaryKey(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  updatedByUserId: text('updated_by_user_id')
+    .notNull()
+    .references(() => user.id),
+})
+
+export const aiCatalogPublication = sqliteTable(
+  'ai_catalog_publication',
+  {
+    id: text('id').primaryKey(),
+    channel: text('channel', { enum: ['apple-silicon', 'pilot', 'stable'] })
+      .notNull()
+      .default('apple-silicon'),
+    trustVersion: integer('trust_version').notNull(),
+    sequence: integer('sequence').notNull(),
+    state: text('state', { enum: ['draft', 'approved', 'published'] }).notNull(),
+    policy: text('policy', { enum: ['published', 'retired', 'revoked'] }).notNull(),
+    digest: text('digest').notNull(),
+    workerSha256: text('worker_sha256').notNull(),
+    bundle: text('bundle').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id),
+    approvedBy: text('approved_by').references(() => user.id),
+    publishedBy: text('published_by').references(() => user.id),
+    createdAt: integer('created_at').notNull(),
+    publishedAt: integer('published_at'),
+  },
+  (table) => [
+    uniqueIndex('ai_catalog_version_idx').on(table.channel, table.trustVersion, table.sequence),
+  ],
+)
+
+export const aiHealthAlert = sqliteTable(
+  'ai_health_alert',
+  {
+    metric: text('metric').notNull(),
+    hour: integer('hour').notNull(),
+    eventCount: integer('event_count').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.metric, table.hour] }),
+    index('ai_health_alert_hour_idx').on(table.hour),
+  ],
+)
+
+export const aiReportingInstallation = sqliteTable(
+  'ai_reporting_installation',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => customerAccount.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    featureActivity: integer('feature_activity', { mode: 'boolean' }).notNull().default(false),
+    consentVersion: integer('consent_version').notNull(),
+    ingestHour: integer('ingest_hour').notNull().default(0),
+    ingestBatches: integer('ingest_batches').notNull().default(0),
+    rejectedEvents: integer('rejected_events').notNull().default(0),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [index('ai_reporting_account_idx').on(table.accountId, table.userId)],
+)
+
+export const aiReportingEvent = sqliteTable(
+  'ai_reporting_event',
+  {
+    installationId: text('installation_id')
+      .notNull()
+      .references(() => aiReportingInstallation.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    modelId: text('model_id').notNull(),
+    kind: text('kind', {
+      enum: [
+        'installed',
+        'removed',
+        'test_passed',
+        'test_failed',
+        'resource_wait',
+        'download_started',
+        'download_cancelled',
+        'download_network',
+        'download_storage',
+        'download_integrity',
+        'download_source',
+        'download_policy',
+        'download_failed',
+        'job_requested',
+        'job_terminal',
+        'review_counts',
+      ],
+    }).notNull(),
+    hour: integer('hour').notNull(),
+    receivedAt: integer('received_at').notNull(),
+    jobId: text('job_id'),
+    feature: text('feature', {
+      enum: ['AI-01', 'AI-02', 'AI-04', 'AI-05', 'AI-07', 'AI-08', 'AI-14'],
+    }),
+    outcome: text('outcome', { enum: ['completed', 'partial', 'cancelled', 'deferred', 'failed'] }),
+    durationMs: integer('duration_ms'),
+    executed: integer('executed', { mode: 'boolean' }),
+    usedModels: text('used_models'),
+    fallback: integer('fallback', { mode: 'boolean' }),
+    executionKind: text('execution_kind', { enum: ['deterministic', 'cached'] }),
+    reviewAccepted: integer('review_accepted'),
+    reviewEdited: integer('review_edited'),
+    reviewRejected: integer('review_rejected'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.installationId, table.id] }),
+    index('ai_reporting_retention_idx').on(table.receivedAt),
+    index('ai_reporting_hour_idx').on(table.hour),
+    uniqueIndex('ai_reporting_logical_job_idx').on(table.installationId, table.jobId, table.kind),
+    index('ai_reporting_feature_hour_idx').on(table.feature, table.hour),
+  ],
+)
+
+export const aiReportingModelAttempt = sqliteTable(
+  'ai_reporting_model_attempt',
+  {
+    installationId: text('installation_id')
+      .notNull()
+      .references(() => aiReportingInstallation.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    jobId: text('job_id').notNull(),
+    feature: text('feature').notNull(),
+    modelId: text('model_id').notNull(),
+    releaseSha256: text('release_sha256').notNull(),
+    backend: text('backend', { enum: ['cpu', 'metal'] }).notNull(),
+    outcome: text('outcome', {
+      enum: ['completed', 'failed', 'cancelled', 'resource_pressure', 'timed_out'],
+    }).notNull(),
+    hour: integer('hour').notNull(),
+    receivedAt: integer('received_at').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    loadMs: integer('load_ms'),
+    loaded: integer('loaded', { mode: 'boolean' }),
+    inferenceMs: integer('inference_ms'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.installationId, table.id] }),
+    index('ai_reporting_attempt_retention_idx').on(table.receivedAt),
+    index('ai_reporting_attempt_hour_idx').on(table.hour),
+  ],
+)
+
+export const aiReportingDailyUsage = sqliteTable(
+  'ai_reporting_daily_usage',
+  {
+    installationId: text('installation_id')
+      .notNull()
+      .references(() => aiReportingInstallation.id, { onDelete: 'cascade' }),
+    day: integer('day').notNull(),
+    feature: text('feature').notNull(),
+    requested: integer('requested').notNull(),
+    terminal: integer('terminal').notNull(),
+    executed: integer('executed').notNull(),
+    completed: integer('completed').notNull(),
+    partial: integer('partial').notNull(),
+    cancelled: integer('cancelled').notNull(),
+    deferred: integer('deferred').notNull(),
+    failed: integer('failed').notNull(),
+    fallback: integer('fallback').notNull(),
+    deterministic: integer('deterministic').notNull().default(0),
+    cached: integer('cached').notNull().default(0),
+    reviewAccepted: integer('review_accepted').notNull().default(0),
+    reviewEdited: integer('review_edited').notNull().default(0),
+    reviewRejected: integer('review_rejected').notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.installationId, table.day, table.feature] }),
+    index('ai_reporting_daily_retention_idx').on(table.day),
+  ],
+)
+
+export const aiReportingInventory = sqliteTable(
+  'ai_reporting_inventory',
+  {
+    installationId: text('installation_id')
+      .primaryKey()
+      .notNull()
+      .references(() => aiReportingInstallation.id, { onDelete: 'cascade' }),
+    consentVersion: integer('consent_version').notNull(),
+    sequence: integer('sequence').notNull(),
+    hour: integer('hour').notNull(),
+    receivedAt: integer('received_at').notNull(),
+    aiEnabled: integer('ai_enabled', { mode: 'boolean' }).notNull(),
+    platform: text('platform', {
+      enum: ['macos-arm64', 'macos-x64', 'windows-x64', 'linux-x64'],
+    }).notNull(),
+    releases: text('releases').notNull(),
+  },
+  (table) => [index('ai_reporting_inventory_retention_idx').on(table.receivedAt)],
+)
+
+export const aiRuntimeRelease = sqliteTable('ai_runtime_release', {
+  sha256: text('sha256').primaryKey(),
+  engine: text('engine').notNull(),
+  platform: text('platform').notNull(),
+  backend: text('backend').notNull(),
+  minimumOsVersion: text('minimum_os_version').notNull(),
+  protocolVersion: integer('protocol_version').notNull(),
+})
+
+export const aiModelRelease = sqliteTable('ai_model_release', {
+  sha256: text('sha256').primaryKey(),
+  modelId: text('model_id').notNull(),
+  revision: text('revision').notNull(),
+  bytes: integer('bytes').notNull(),
+  sourceUrl: text('source_url').notNull(),
+  license: text('license').notNull(),
+  firstPublishedAt: integer('first_published_at'),
+})
+
+export const aiCompatibleProfile = sqliteTable(
+  'ai_compatible_profile',
+  {
+    runtimeSha256: text('runtime_sha256')
+      .notNull()
+      .references(() => aiRuntimeRelease.sha256),
+    modelSha256: text('model_sha256')
+      .notNull()
+      .references(() => aiModelRelease.sha256),
+    contextTokens: integer('context_tokens').notNull(),
+    outputTokens: integer('output_tokens').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.runtimeSha256, table.modelSha256] })],
+)

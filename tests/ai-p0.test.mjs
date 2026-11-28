@@ -1,0 +1,757 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+import { createClient } from '@libsql/client'
+import { drizzle } from 'drizzle-orm/libsql'
+import { migrate } from 'drizzle-orm/libsql/migrator'
+import {
+  aiBalancedModel,
+  aiModel,
+  aiSearchModel,
+  builtInAiModels,
+  modelCatalog,
+} from '../server/utils/ai-models.ts'
+import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
+import { fetchAiArtifactMetadata } from '../server/utils/ai-artifact-metadata.ts'
+import { changeAiModel, listAiModels } from '../server/utils/ai-model-registry.ts'
+import { expireAiReports } from '../lib/ai-reporting-retention.ts'
+import {
+  aiReportingFilters,
+  readAiReports,
+  readAiInstallation,
+  readAiReportUsage,
+  reportingRetention,
+  updateAiReporting,
+} from '../server/utils/ai-reporting.ts'
+
+async function database(t) {
+  const db = createClient({ url: 'file::memory:' })
+  t.after(() => db.close())
+  await migrate(drizzle(db), { migrationsFolder: './drizzle' })
+  await db.batch(
+    [
+      "INSERT INTO user (id,email,name) VALUES ('u','u@example.test','Verified advocate'), ('other','other@example.test','Other advocate')",
+      "INSERT INTO customer_account (id,name,account_type,created_at) VALUES ('a','Account A','personal',1), ('b','Account B','personal',1)",
+      "INSERT INTO account_membership (account_id,user_id,role,created_at) VALUES ('a','u','owner',1), ('b','other','owner',1)",
+    ],
+    'write',
+  )
+  return db
+}
+
+test('model registry preserves built-in pins and audits draft edits and download controls', async (t) => {
+  const db = await database(t)
+  const catalog = await modelCatalog(db)
+  const defaults = await listAiModels(db)
+  assert.deepEqual(
+    defaults.map(({ tier }) => tier),
+    ['essential', 'balanced', 'advanced', 'professional', 'search'],
+  )
+  const [essential] = defaults
+  const edit = { action: 'edit', id: essential.id, version: 0, name: 'Qwen 2B', mode: 'Essential' }
+  const replacement = {
+    url: 'https://huggingface.co/test/model/resolve/replacement/model.gguf',
+    revision: 'replacement',
+    bytes: 150_000_000,
+    sha256: 'f'.repeat(64),
+    license: 'MIT',
+  }
+  await changeAiModel(db, 'u', { ...edit, artifact: replacement })
+  await assert.rejects(changeAiModel(db, 'other', edit), { code: 'CONFLICT' })
+  const [saved] = await listAiModels(db)
+  assert.equal(saved.name, 'Qwen 2B')
+  assert.deepEqual(saved.artifact, replacement)
+  assert.deepEqual(saved.publishedArtifact, essential.artifact)
+  assert.deepEqual(await modelCatalog(db), catalog)
+  await changeAiModel(db, 'u', { ...edit, version: saved.version, mode: 'Quick review' })
+  const [renamed] = await listAiModels(db)
+  assert.equal(renamed.mode, 'Quick review')
+  assert.deepEqual(renamed.artifact, replacement)
+  await changeAiModel(db, 'u', { ...edit, version: renamed.version, artifact: essential.artifact })
+  const [restored] = await listAiModels(db)
+  assert.equal(restored.publishedArtifact, undefined)
+  assert.deepEqual(restored.artifact, essential.artifact)
+
+  const draft = {
+    action: 'create',
+    id: 'test-gguf',
+    name: 'Test model',
+    mode: 'Review',
+    artifact: { ...essential.artifact, url: 'https://models.example.test/test.gguf' },
+  }
+  await assert.rejects(
+    changeAiModel(db, 'u', {
+      ...draft,
+      artifact: { ...draft.artifact, url: `${draft.artifact.url}?token=secret` },
+    }),
+    { code: 'INVALID_INPUT' },
+  )
+  await changeAiModel(db, 'u', draft)
+  await assert.rejects(changeAiModel(db, 'other', draft), { code: 'CONFLICT' })
+  const draftEdit = { ...draft, action: 'edit', name: 'Renamed draft', version: 1 }
+  await changeAiModel(db, 'u', draftEdit)
+  const control = { action: 'downloads', id: draft.id, enabled: false }
+  await changeAiModel(db, 'u', control)
+  await changeAiModel(db, 'u', control)
+  const updated = (await listAiModels(db)).find(({ id }) => id === draft.id)
+  assert.equal(updated.name, 'Renamed draft')
+  assert.equal(updated.downloads, false)
+  assert.equal(updated.tier, null)
+  assert.equal(updated.version, 2)
+  await changeAiModel(db, 'other', { ...control, enabled: true })
+  assert.equal((await listAiModels(db)).find(({ id }) => id === draft.id).downloads, true)
+  const { rows } = await db.execute({
+    sql: 'SELECT event_type FROM audit_event WHERE subject_id = ? ORDER BY rowid',
+    args: [draft.id],
+  })
+  assert.deepEqual(
+    rows.map(({ event_type }) => event_type),
+    ['ai_model.create', 'ai_model.edit', 'ai_model.disable_downloads', 'ai_model.enable_downloads'],
+  )
+})
+
+test('GGUF metadata pins a Hugging Face link without downloading the file', async (t) => {
+  const revision = 'a'.repeat(40)
+  const sha256 = 'b'.repeat(64)
+  const source = 'https://huggingface.co/test/model'
+  const request = t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response(null, {
+        status: 302,
+        headers: {
+          'x-repo-commit': revision,
+          'x-linked-size': '1280835840',
+          'x-linked-etag': `"${sha256}"`,
+          'content-length': '123',
+          location: 'https://cdn.example.test/model.gguf',
+        },
+      }),
+  )
+
+  assert.deepEqual(
+    await fetchAiArtifactMetadata(`${source}/blob/main/q4/model.gguf?download=true`),
+    {
+      url: `${source}/resolve/${revision}/q4/model.gguf`,
+      revision,
+      bytes: 1_280_835_840,
+      sha256,
+    },
+  )
+  assert.equal(request.mock.callCount(), 1)
+  const [url, options] = request.mock.calls[0].arguments
+  assert.equal(url, `${source}/resolve/main/q4/model.gguf`)
+  assert.equal(options.method, 'HEAD')
+  assert.equal(options.redirect, 'manual')
+
+  for (const invalid of [
+    'https://huggingface.co.invalid/test/model/resolve/main/model.gguf',
+    'https://huggingface.co@another.example/test/model/resolve/main/model.gguf',
+    'https://huggingface.co:1234/test/model/resolve/main/model.gguf',
+    `${source}/resolve/main/model.gguf?token=secret`,
+    `${source}/resolve/main/config.json`,
+  ]) {
+    await assert.rejects(fetchAiArtifactMetadata(invalid), { code: 'INVALID_INPUT' })
+  }
+  assert.equal(request.mock.callCount(), 1)
+
+  request.mock.mockImplementation(
+    async () =>
+      new Response(null, {
+        status: 307,
+        headers: { 'x-repo-commit': revision, 'content-length': '10' },
+      }),
+  )
+  await assert.rejects(fetchAiArtifactMetadata(`${source}/resolve/main/model.gguf`), {
+    code: 'NOT_FOUND',
+  })
+
+  request.mock.mockImplementation(
+    async () =>
+      new Response(null, {
+        headers: { 'x-repo-commit': revision, 'content-length': '1024', etag: `"${revision}"` },
+      }),
+  )
+  assert.deepEqual(await fetchAiArtifactMetadata(`${source}/resolve/main/model.gguf`), {
+    url: `${source}/resolve/${revision}/model.gguf`,
+    revision,
+    bytes: 1024,
+    sha256: undefined,
+  })
+})
+
+test('desktop model metadata follows the built-in download controls', async (t) => {
+  const db = await database(t)
+  const initial = await modelCatalog(db)
+  assert.deepEqual(
+    initial.models.map(({ tier, download_enabled }) => [tier, download_enabled]),
+    builtInAiModels.map(({ tier }) => [tier, false]),
+  )
+  const action = { action: 'downloads', id: aiBalancedModel.id, enabled: true }
+  await changeAiModel(db, 'u', action)
+  const { models } = await modelCatalog(db)
+  assert.deepEqual(
+    models.filter(({ download_enabled }) => download_enabled),
+    [
+      {
+        tier: 'balanced',
+        revision: aiBalancedModel.revision,
+        bytes: aiBalancedModel.bytes,
+        sha256: aiBalancedModel.sha256,
+        url: `${aiBalancedModel.source}/resolve/${aiBalancedModel.revision}/${aiBalancedModel.filename}`,
+        download_enabled: true,
+      },
+    ],
+  )
+  await changeAiModel(db, 'u', { ...action, enabled: false })
+  assert.deepEqual(await modelCatalog(db), initial)
+
+  await changeAiModel(db, 'u', { ...action, id: aiSearchModel.id })
+  const search = (await modelCatalog(db)).models.filter(({ tier }) => tier === 'search')
+  assert.deepEqual(search, [
+    {
+      tier: 'search',
+      revision: aiSearchModel.revision,
+      bytes: aiSearchModel.bytes,
+      sha256: aiSearchModel.sha256,
+      url: `${aiSearchModel.source}/resolve/${aiSearchModel.revision}/multilingual-e5-small.gguf`,
+      download_enabled: true,
+    },
+  ])
+})
+
+test('AI health spike sink requires a broad opted-in sample and a spike above baseline', async (t) => {
+  const db = await database(t)
+  const hourMs = 3_600_000
+  const currentHour = Math.floor(Date.now() / hourMs)
+  const closedHour = currentHour - 1
+  const install = async (i, { enabled = true, member = true } = {}) => {
+    const account = `health-account-${i}`
+    const installation = randomUUID()
+    await db.batch(
+      [
+        {
+          sql: "INSERT INTO customer_account (id,name,account_type,created_at) VALUES (?, 'Synthetic account', 'personal', 1)",
+          args: [account],
+        },
+        ...(member
+          ? [
+              {
+                sql: "INSERT INTO account_membership (account_id,user_id,role,created_at) VALUES (?,'u','owner',1)",
+                args: [account],
+              },
+            ]
+          : []),
+        {
+          sql: "INSERT INTO ai_reporting_installation (id,account_id,user_id,enabled,consent_version,updated_at) VALUES (?,?,'u',?,1,1)",
+          args: [installation, account, Number(enabled)],
+        },
+      ],
+      'write',
+    )
+    return installation
+  }
+  const installations = []
+  for (let index = 0; index < 5; index++) installations.push(await install(index))
+  const optedOut = await install('off', { enabled: false })
+  const removed = await install('removed', { member: false })
+  const write = (installation, kind, count, hour = closedHour) =>
+    db.batch(
+      Array.from({ length: count }, () => ({
+        sql: 'INSERT INTO ai_reporting_event (installation_id,id,model_id,kind,hour,received_at) VALUES (?,?,?,?,?,?)',
+        args: [installation, randomUUID(), aiModel.id, kind, hour, hour * hourMs],
+      })),
+      'write',
+    )
+  for (const installation of installations) {
+    await write(installation, 'download_integrity', 2)
+    await write(installation, 'download_network', 3)
+    await write(installation, 'download_network', 25, closedHour - 5)
+    await write(installation, 'download_cancelled', 5)
+    await write(installation, 'test_failed', 2, currentHour)
+  }
+  await write(installations[0], 'resource_wait', 30)
+  await write(optedOut, 'download_integrity', 10)
+  await write(removed, 'download_integrity', 10)
+
+  const tracked = []
+  await runAiHealthAlerts(db, currentHour * hourMs, (entry) => tracked.push(entry))
+  const expected = [
+    { metric: 'artifact_verification_failures', windowStart: closedHour * hourMs, count: 10 },
+  ]
+  assert.deepEqual(tracked, expected)
+  assert.deepEqual((await readAiReportUsage(db, 7)).healthAlerts, [])
+  await runAiHealthAlerts(db, currentHour * hourMs)
+  await runAiHealthAlerts(db, currentHour * hourMs)
+  assert.deepEqual((await readAiReportUsage(db, 7)).healthAlerts, expected)
+  await expireAiReports(db, (currentHour + 91 * 24) * hourMs)
+  assert.deepEqual((await readAiReportUsage(db, 7)).healthAlerts, [])
+})
+
+test('optional reporting is consented, scoped, idempotent, and deletable', async (t) => {
+  const db = await database(t)
+  const installationId = randomUUID()
+  const event = { id: randomUUID(), kind: 'test_passed', hour: Math.floor(Date.now() / 3_600_000) }
+  const consent = (enabled) => ({ action: 'consent', accountId: 'a', installationId, enabled })
+  const report = {
+    action: 'report',
+    accountId: 'a',
+    installationId,
+    consentVersion: 1,
+    events: [event],
+  }
+  await assert.rejects(updateAiReporting(db, 'u', 'a', report), { code: 'ACCESS_DENIED' })
+  assert.deepEqual(await updateAiReporting(db, 'u', 'a', consent(true)), {
+    enabled: true,
+    consentVersion: 1,
+  })
+  await assert.rejects(
+    updateAiReporting(db, 'u', 'a', {
+      ...report,
+      events: [{ ...event, text: 'reject extra fields' }],
+    }),
+    { code: 'INVALID_INPUT' },
+  )
+  await assert.rejects(updateAiReporting(db, 'other', 'b', { ...report, accountId: 'b' }), {
+    code: 'ACCESS_DENIED',
+  })
+  assert.deepEqual(await updateAiReporting(db, 'u', 'a', report), { accepted: [event.id] })
+  await updateAiReporting(db, 'u', 'a', report)
+  assert.equal((await db.execute('SELECT COUNT(*) AS n FROM ai_reporting_event')).rows[0].n, 1)
+  const expired = Date.now() - reportingRetention - 3_600_000
+  await db.execute({
+    sql: 'INSERT INTO ai_reporting_event (installation_id, id, model_id, kind, hour, received_at) VALUES (?, ?, ?, ?, ?, ?)',
+    args: [
+      installationId,
+      randomUUID(),
+      aiModel.id,
+      'installed',
+      Math.floor(expired / 3_600_000),
+      expired,
+    ],
+  })
+  const [visible] = await readAiReports(db, 'other')
+  assert.equal(visible.diagnostic, 'test_passed')
+  assert.equal(visible.setup, null)
+  await updateAiReporting(db, 'u', 'a', report)
+  assert.equal((await db.execute('SELECT COUNT(*) AS n FROM ai_reporting_event')).rows[0].n, 1)
+  assert.equal((await updateAiReporting(db, 'u', 'a', consent(false))).consentVersion, 2)
+  await assert.rejects(updateAiReporting(db, 'u', 'a', report), { code: 'ACCESS_DENIED' })
+  assert.equal((await readAiInstallation(db, 'other', installationId, 30)).enabled, false)
+  await updateAiReporting(db, 'u', 'a', { action: 'delete', accountId: 'a' })
+  assert.equal((await db.execute('SELECT COUNT(*) AS n FROM ai_reporting_event')).rows[0].n, 0)
+  assert.deepEqual(await readAiReports(db, 'other'), [])
+  await assert.rejects(readAiInstallation(db, 'other', installationId, 30), { code: 'NOT_FOUND' })
+})
+
+test('feature activity requires separate consent and retries count one logical job', async (t) => {
+  const db = await database(t)
+  const installationId = randomUUID()
+  const job = { jobId: randomUUID(), feature: 'AI-05' }
+  const hour = Math.floor(Date.now() / 3_600_000)
+  const requested = { id: randomUUID(), kind: 'job_requested', hour, job }
+  const terminal = {
+    id: randomUUID(),
+    kind: 'job_terminal',
+    hour,
+    model: 'essential',
+    job: {
+      ...job,
+      outcome: 'completed',
+      durationMs: 800,
+      executed: true,
+      usedModels: ['balanced', 'essential'],
+      fallback: true,
+    },
+  }
+  const consent = { action: 'consent', accountId: 'a', installationId, enabled: true }
+  const report = {
+    action: 'report',
+    accountId: 'a',
+    installationId,
+    consentVersion: 1,
+    events: [requested, terminal],
+  }
+  await updateAiReporting(db, 'u', 'a', consent)
+  await assert.rejects(updateAiReporting(db, 'u', 'a', report), { code: 'ACCESS_DENIED' })
+  const expanded = await updateAiReporting(db, 'u', 'a', { ...consent, featureActivity: true })
+  assert.equal(expanded.featureActivity, true)
+  assert.equal(expanded.consentVersion, 2)
+  await assert.rejects(updateAiReporting(db, 'u', 'a', report), { code: 'ACCESS_DENIED' })
+  const optedInReport = { ...report, consentVersion: 2 }
+  await assert.rejects(
+    updateAiReporting(db, 'u', 'a', {
+      ...optedInReport,
+      events: [{ ...terminal, job: { ...terminal.job, documentId: 'should reject' } }],
+    }),
+    { code: 'INVALID_INPUT' },
+  )
+  await updateAiReporting(db, 'u', 'a', optedInReport)
+  await assert.rejects(
+    updateAiReporting(db, 'u', 'a', {
+      ...optedInReport,
+      events: [{ ...terminal, job: { ...terminal.job, usedModels: ['invented'] } }],
+    }),
+    { code: 'INVALID_INPUT' },
+  )
+  await updateAiReporting(db, 'u', 'a', {
+    ...optedInReport,
+    events: [{ ...terminal, id: randomUUID() }],
+  })
+  const { features, models } = await readAiReportUsage(db, 30)
+  assert.deepEqual(features, [
+    {
+      feature: 'AI-05',
+      requested: 1,
+      terminal: 1,
+      executed: 1,
+      activeAccounts: 1,
+      completed: 1,
+      partial: 0,
+      cancelled: 0,
+      deferred: 0,
+      failed: 0,
+      fallback: 1,
+      deterministic: 0,
+      cached: 0,
+      reviewAccepted: 0,
+      reviewEdited: 0,
+      reviewRejected: 0,
+    },
+  ])
+  assert.equal(models.length, 2)
+  assert.deepEqual(
+    models.map(({ jobs, completed, samples }) => ({ jobs, completed, samples })),
+    [
+      { jobs: 1, completed: 1, samples: 0 },
+      { jobs: 1, completed: 1, samples: 0 },
+    ],
+  )
+  await updateAiReporting(db, 'u', 'a', { ...consent, enabled: false })
+  assert.deepEqual((await readAiReportUsage(db, 30)).features, [])
+})
+
+test('execution reports separate cached and deterministic output from model usage and include transfer health', async (t) => {
+  const db = await database(t)
+  const installationId = randomUUID()
+  const hour = Math.floor(Date.now() / 3_600_000)
+  const consent = await updateAiReporting(db, 'u', 'a', {
+    action: 'consent',
+    accountId: 'a',
+    installationId,
+    enabled: true,
+    featureActivity: true,
+  })
+  const report = (events) =>
+    updateAiReporting(db, 'u', 'a', {
+      action: 'report',
+      accountId: 'a',
+      installationId,
+      consentVersion: consent.consentVersion,
+      partialAck: true,
+      events,
+    })
+  const local = (executionKind, executed = false) => ({
+    id: randomUUID(),
+    kind: 'job_terminal',
+    hour,
+    job: {
+      jobId: randomUUID(),
+      feature: 'AI-11',
+      outcome: 'completed',
+      durationMs: 75,
+      executed,
+      executionKind,
+    },
+  })
+  const deterministic = local('deterministic')
+  const cached = local('cached')
+  const falseInference = local('cached', true)
+  const integrity = {
+    id: randomUUID(),
+    kind: 'download_integrity',
+    hour: hour - 4,
+    model: 'essential',
+  }
+  assert.deepEqual(await report([deterministic, cached, falseInference, integrity]), {
+    accepted: [deterministic.id, cached.id, integrity.id],
+    rejected: [falseInference.id],
+  })
+  await report([deterministic])
+  const result = await readAiReportUsage(db, 30)
+  assert.equal(result.coverage.active, 0)
+  assert.equal(result.features[0].completed, 2)
+  assert.equal(result.features[0].executed, 0)
+  assert.equal(result.features[0].deterministic, 1)
+  assert.equal(result.features[0].cached, 1)
+  assert.equal(result.models[0].jobs, 0)
+  assert.equal(result.health.find(({ signal }) => signal === 'download_integrity').count, 1)
+  assert.equal(result.health.find(({ signal }) => signal === 'received_delayed').count, 1)
+  assert.equal(result.health.find(({ signal }) => signal === 'rejected_current_hour').count, 1)
+  await db.execute({
+    sql: 'UPDATE ai_reporting_installation SET ingest_batches=120 WHERE id=?',
+    args: [installationId],
+  })
+  await assert.rejects(report([local('cached')]), { code: 'RATE_LIMITED' })
+})
+
+test('suggestion decisions are consented, content-free, and count once', async (t) => {
+  const db = await database(t)
+  const installationId = randomUUID()
+  const consent = { action: 'consent', accountId: 'a', installationId, enabled: true }
+  const event = {
+    id: randomUUID(),
+    kind: 'review_counts',
+    schema_version: 1,
+    hour: Math.floor(Date.now() / 3_600_000),
+    review: { feature: 'AI-05', accepted: 1, edited: 2, rejected: 3 },
+  }
+  const report = (version, events) =>
+    updateAiReporting(db, 'u', 'a', {
+      action: 'report',
+      accountId: 'a',
+      installationId,
+      consentVersion: version,
+      partialAck: true,
+      events,
+    })
+  await updateAiReporting(db, 'u', 'a', consent)
+  await assert.rejects(report(1, [event]), { code: 'ACCESS_DENIED' })
+  const optedIn = await updateAiReporting(db, 'u', 'a', { ...consent, featureActivity: true })
+  const invalid = {
+    ...event,
+    id: randomUUID(),
+    review: { ...event.review, value: 'private excerpt' },
+  }
+  assert.deepEqual(await report(optedIn.consentVersion, [event, invalid]), {
+    accepted: [event.id],
+    rejected: [invalid.id],
+  })
+  await report(optedIn.consentVersion, [event])
+  const row = (await readAiReportUsage(db, 7)).features[0]
+  assert.deepEqual(
+    [row.executed, row.reviewAccepted, row.reviewEdited, row.reviewRejected],
+    [0, 1, 2, 3],
+  )
+  const detail = await readAiInstallation(db, 'other', installationId, 7)
+  assert.deepEqual(detail.activity[0].review, { accepted: 1, edited: 2, rejected: 3 })
+})
+
+test('model inventory uses the latest diagnostics-only snapshot and deletion removes it', async (t) => {
+  const db = await database(t)
+  const installationId = randomUUID()
+  const hour = Math.floor(Date.now() / 3_600_000)
+  const consent = await updateAiReporting(db, 'u', 'a', {
+    action: 'consent',
+    accountId: 'a',
+    installationId,
+    enabled: true,
+    featureActivity: false,
+  })
+  const observed = (sequence, releases, aiEnabled = true) => ({
+    id: randomUUID(),
+    kind: 'model_inventory',
+    hour,
+    schema_version: 1,
+    inventory: { sequence, aiEnabled, platform: 'macos-arm64', releases },
+  })
+  const essential = { model: 'essential', releaseSha256: aiModel.sha256 }
+  const balanced = { model: 'balanced', releaseSha256: aiBalancedModel.sha256 }
+  const report = (event) =>
+    updateAiReporting(db, 'u', 'a', {
+      action: 'report',
+      accountId: 'a',
+      installationId,
+      consentVersion: consent.consentVersion,
+      partialAck: true,
+      events: [event],
+    })
+  const first = observed(1, [essential])
+  const newer = observed(2, [balanced])
+  assert.deepEqual(await report(first), { accepted: [first.id] })
+  assert.deepEqual(await report(newer), { accepted: [newer.id] })
+  assert.deepEqual(await report(first), { accepted: [first.id] })
+  const forged = observed(3, [{ ...essential, releaseSha256: '1'.repeat(64) }])
+  assert.deepEqual(await report(forged), { accepted: [], rejected: [forged.id] })
+  const extra = observed(3, [essential])
+  extra.inventory.filename = 'local-case.pdf'
+  assert.deepEqual(await report(extra), { accepted: [], rejected: [extra.id] })
+  const summary = await readAiReportUsage(db, 30)
+  assert.equal(summary.coverage.aiEnabled, 1)
+  assert.equal(summary.coverage.reported, 1)
+  assert.deepEqual(summary.releases, [
+    { model: aiBalancedModel.id, sha256: aiBalancedModel.sha256, installations: 1, accounts: 1 },
+  ])
+  assert.equal(summary.models[0].installations, 1)
+  assert.equal((await readAiReports(db, 'other'))[0].lastReport > 0, true)
+  const filters = aiReportingFilters({
+    account: 'a',
+    model: aiBalancedModel.id,
+    release: aiBalancedModel.sha256,
+    platform: 'macos-arm64',
+    state: 'enabled',
+  })
+  assert.equal((await readAiReports(db, 'other', 1, 7, filters))[0].id, installationId)
+  assert.deepEqual(await readAiReports(db, 'other', 1, 7, { ...filters, accountId: 'b' }), [])
+  assert.deepEqual(
+    await readAiReports(db, 'other', 1, 7, { ...filters, platform: 'linux-x64' }),
+    [],
+  )
+  assert.throws(() => aiReportingFilters({ feature: '../../leak' }), { code: 'INVALID_INPUT' })
+  const detail = await readAiInstallation(db, 'other', installationId, 30)
+  assert.deepEqual(detail.inventory.releases, [
+    { modelId: aiBalancedModel.id, releaseSha256: aiBalancedModel.sha256 },
+  ])
+  assert.equal(detail.inventory.platform, 'macos-arm64')
+  const search = observed(3, [{ model: 'search', releaseSha256: aiSearchModel.sha256 }])
+  assert.deepEqual(await report(search), { accepted: [search.id] })
+  assert.deepEqual((await readAiReportUsage(db, 30)).releases, [
+    { model: aiSearchModel.id, sha256: aiSearchModel.sha256, installations: 1, accounts: 1 },
+  ])
+  const empty = observed(4, [], false)
+  assert.deepEqual(await report(empty), { accepted: [empty.id] })
+  assert.deepEqual((await readAiReportUsage(db, 30)).releases, [])
+  await updateAiReporting(db, 'u', 'a', { action: 'delete', accountId: 'a' })
+  const remaining = await db.execute('SELECT COUNT(*) AS total FROM ai_reporting_inventory')
+  assert.equal(remaining.rows[0].total, 0)
+  await assert.rejects(readAiInstallation(db, 'other', installationId, 30), { code: 'NOT_FOUND' })
+})
+
+test('model attempt reports retain cold load failures separately from completed jobs', async (t) => {
+  const db = await database(t)
+  const installationId = randomUUID()
+  const job = { jobId: randomUUID(), feature: 'AI-05' }
+  const hour = Math.floor(Date.now() / 3_600_000)
+  const consent = { action: 'consent', accountId: 'a', installationId, enabled: true }
+  const base = { kind: 'model_attempt', hour, schema_version: 1 }
+  const failed = {
+    ...base,
+    id: randomUUID(),
+    model: 'balanced',
+    attempt: {
+      ...job,
+      releaseSha256: aiBalancedModel.sha256,
+      backend: 'metal',
+      outcome: 'failed',
+      durationMs: 300,
+      loadMs: 300,
+      loaded: false,
+      inferenceMs: null,
+    },
+  }
+  const succeeded = {
+    ...base,
+    id: randomUUID(),
+    model: 'essential',
+    attempt: {
+      ...job,
+      releaseSha256: aiModel.sha256,
+      backend: 'metal',
+      outcome: 'completed',
+      durationMs: 450,
+      loadMs: 200,
+      loaded: true,
+      inferenceMs: 230,
+    },
+  }
+  const terminal = {
+    id: randomUUID(),
+    kind: 'job_terminal',
+    hour,
+    model: 'essential',
+    job: {
+      ...job,
+      outcome: 'completed',
+      durationMs: 800,
+      executed: true,
+      usedModels: ['essential'],
+      fallback: true,
+    },
+  }
+  const report = {
+    action: 'report',
+    accountId: 'a',
+    installationId,
+    consentVersion: 1,
+    events: [failed, succeeded, terminal],
+  }
+  await updateAiReporting(db, 'u', 'a', consent)
+  await assert.rejects(updateAiReporting(db, 'u', 'a', report), { code: 'ACCESS_DENIED' })
+  const expanded = await updateAiReporting(db, 'u', 'a', { ...consent, featureActivity: true })
+  const optedIn = { ...report, consentVersion: expanded.consentVersion }
+  await assert.rejects(
+    updateAiReporting(db, 'u', 'a', {
+      ...optedIn,
+      events: [{ ...failed, attempt: { ...failed.attempt, path: 'must be rejected' } }],
+    }),
+    { code: 'INVALID_INPUT' },
+  )
+  await assert.rejects(
+    updateAiReporting(db, 'u', 'a', {
+      ...optedIn,
+      events: [{ ...failed, attempt: { ...failed.attempt, inferenceMs: 100 } }],
+    }),
+    { code: 'INVALID_INPUT' },
+  )
+  assert.deepEqual(await updateAiReporting(db, 'u', 'a', optedIn), {
+    accepted: [failed.id, succeeded.id, terminal.id],
+  })
+  await updateAiReporting(db, 'u', 'a', optedIn)
+  const invalid = {
+    ...failed,
+    id: randomUUID(),
+    attempt: { ...failed.attempt, documentId: 'must be rejected' },
+  }
+  assert.deepEqual(
+    await updateAiReporting(db, 'u', 'a', {
+      ...optedIn,
+      partialAck: true,
+      events: [invalid, succeeded],
+    }),
+    { accepted: [succeeded.id], rejected: [invalid.id] },
+  )
+  const usage = await readAiReportUsage(db, 30)
+  assert.equal(usage.features[0].completed, 1)
+  assert.equal(usage.features[0].executed, 1)
+  assert.deepEqual(
+    usage.models.map((row) => [row.model, row.jobs]),
+    [[aiModel.id, 1]],
+  )
+  const attempts = usage.attempts.map(
+    ({ model, attempts, coldLoads, loaded, executed, failed }) => [
+      model,
+      attempts,
+      coldLoads,
+      loaded,
+      executed,
+      failed,
+    ],
+  )
+  assert.deepEqual(attempts, [
+    [aiModel.id, 1, 1, 1, 1, 0],
+    [aiBalancedModel.id, 1, 1, 0, 0, 1],
+  ])
+  await expireAiReports(db, Date.now() + 92 * 86_400_000, 100)
+  assert.equal(
+    (await db.execute('SELECT COUNT(*) AS total FROM ai_reporting_event')).rows[0].total,
+    0,
+  )
+  assert.equal(
+    (await db.execute('SELECT COUNT(*) AS total FROM ai_reporting_model_attempt')).rows[0].total,
+    0,
+  )
+  assert.equal(
+    (await db.execute('SELECT completed FROM ai_reporting_daily_usage')).rows[0].completed,
+    1,
+  )
+  await updateAiReporting(db, 'u', 'a', { action: 'delete', accountId: 'a' })
+  assert.equal(
+    (await db.execute('SELECT COUNT(*) AS total FROM ai_reporting_model_attempt')).rows[0].total,
+    0,
+  )
+  assert.equal(
+    (await db.execute('SELECT COUNT(*) AS total FROM ai_reporting_daily_usage')).rows[0].total,
+    0,
+  )
+})

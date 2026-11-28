@@ -1,0 +1,347 @@
+<script setup lang="ts">
+import { parseApiError } from '~/utils/api-error'
+
+definePageMeta({ layout: false, pageTransition: false })
+usePrivatePageSeo('AI models', 'Manage local AI model downloads for MatterDraft Studio.')
+
+const { data, error, refresh, pending } = useDashboardFetch('/api/internal/ai-models')
+const reportDays = ref('30')
+const reportPage = ref(1)
+const reportInstallation = ref('')
+const reportAccount = ref<{ id: string; name: string } | null>(null)
+const reportFeature = ref('')
+const reportModel = ref('')
+const reportRelease = ref('')
+const reportPlatform = ref('')
+const reportState = ref('')
+const {
+  data: reports,
+  error: reportError,
+  pending: reportsPending,
+  execute: viewReports,
+} = useDashboardFetch('/api/internal/ai-reporting', {
+  immediate: false,
+  server: false,
+  query: computed(() => ({
+    days: reportDays.value,
+    page: reportPage.value,
+    installation: reportInstallation.value || undefined,
+    account: reportAccount.value?.id,
+    feature: reportFeature.value || undefined,
+    model: reportModel.value || undefined,
+    release: reportRelease.value.trim() || undefined,
+    platform: reportPlatform.value || undefined,
+    state: reportState.value || undefined,
+  })),
+  watch: false,
+})
+const reportLabels: Record<string, string> = {
+  installed: 'Installed',
+  removed: 'Removed',
+  test_passed: 'Test passed',
+  test_failed: 'Test failed',
+  resource_wait: 'Waiting for resources',
+}
+const modelFilters = computed(() =>
+  Object.fromEntries(
+    (data.value?.models ?? []).filter(({ tier }) => tier).map(({ id, mode }) => [id, mode]),
+  ),
+)
+const featureLabels: Record<string, string> = {
+  'AI-01': 'Organize documents',
+  'AI-02': 'Suggest document type',
+  'AI-03': 'Suggest tags',
+  'AI-04': 'Summarize documents',
+  'AI-05': 'Extract key information',
+  'AI-06': 'Review bundle',
+  'AI-07': 'Smart search',
+  'AI-08': 'Extract chronology events',
+  'AI-11': 'Matter overview',
+  'AI-12': 'Organize bundle',
+  'AI-13': 'Document factsheet',
+  'AI-14': 'Extract court directions',
+  'AI-15': 'Review references',
+  'AI-16': 'Hearing preparation brief',
+}
+function reportDetails(id: string) {
+  reportInstallation.value = reportInstallation.value === id ? '' : id
+  void viewReports()
+}
+function filterReports() {
+  reportPage.value = 1
+  reportInstallation.value = ''
+  void viewReports()
+}
+function filterReportsByAccount(account: typeof reportAccount.value) {
+  reportAccount.value = account
+  filterReports()
+}
+function pageReports(offset: number) {
+  reportPage.value = Math.max(1, reportPage.value + offset)
+  reportInstallation.value = ''
+  void viewReports()
+}
+</script>
+
+<template>
+  <NuxtLayout
+    :loading="!data && !error"
+    :pending="pending"
+    name="portal"
+    title="AI models"
+    description="Manage approved models and review reports from consenting devices."
+  >
+    <div class="portal-content">
+      <div v-if="error" role="alert" class="portal-error">
+        {{ parseApiError(error).text }}
+        <button type="button" class="portal-link ml-2" @click="refresh()">Try again</button>
+      </div>
+      <PortalAiModelRegistry v-else-if="data" :models="data.models" :refresh="refresh" />
+      <section
+        class="mt-6 border border-studio-rule p-4 sm:p-6"
+        aria-labelledby="ai-report-heading"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 id="ai-report-heading" class="text-xl font-semibold">Optional AI reports</h2>
+            <p class="mt-1 text-sm text-studio-muted">
+              Model setup, diagnostics and feature activity from people who enabled reporting.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="portal-button-secondary"
+            :disabled="reportsPending"
+            @click="viewReports()"
+          >
+            {{ reportsPending ? 'Loading…' : reports ? 'Refresh reports' : 'View reports' }}
+          </button>
+        </div>
+        <p v-if="reportError" role="alert" class="portal-error mt-4">
+          {{ parseApiError(reportError).text }}
+        </p>
+        <template v-if="reports">
+          <div class="mt-4 flex flex-wrap items-center gap-4 text-sm">
+            <label>
+              Feature activity
+              <select v-model="reportDays" @change="filterReports()">
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </select>
+            </label>
+            <p>
+              Refreshed
+              <NuxtTime
+                :datetime="reports.usage.refreshedAt"
+                date-style="short"
+                time-style="short"
+              />
+            </p>
+          </div>
+          <AiUsageReport :usage="reports.usage" />
+          <h3 class="mt-4 font-semibold">Last reported setup by device</h3>
+          <form
+            class="mt-3 flex flex-wrap items-end gap-3 text-sm"
+            @submit.prevent="filterReports()"
+          >
+            <label class="grid gap-1">
+              Feature
+              <select v-model="reportFeature">
+                <option value="">All features</option>
+                <option v-for="(label, id) in featureLabels" :key="id" :value="id">
+                  {{ label }}
+                </option>
+              </select>
+            </label>
+            <label class="grid gap-1">
+              Reported model
+              <select v-model="reportModel">
+                <option value="">All models</option>
+                <option v-for="(label, id) in modelFilters" :key="id" :value="id">
+                  {{ label }}
+                </option>
+              </select>
+            </label>
+            <label class="grid gap-1">
+              Release SHA-256
+              <input v-model="reportRelease" type="text" maxlength="64" pattern="[a-f0-9]{64}" />
+            </label>
+            <label class="grid gap-1">
+              Platform
+              <select v-model="reportPlatform">
+                <option value="">All platforms</option>
+                <option value="macos-arm64">Apple Silicon</option>
+                <option value="macos-x64">Intel Mac</option>
+                <option value="windows-x64">Windows x64</option>
+                <option value="linux-x64">Linux x64</option>
+              </select>
+            </label>
+            <label class="grid gap-1">
+              Reporting state
+              <select v-model="reportState">
+                <option value="">All reporting states</option>
+                <option value="enabled">Enabled</option>
+                <option value="disabled">Disabled</option>
+                <option value="never">Never reported</option>
+              </select>
+            </label>
+            <button type="submit" class="portal-button-secondary" :disabled="reportsPending">
+              Filter devices
+            </button>
+            <button
+              v-if="reportAccount"
+              type="button"
+              class="portal-link"
+              :disabled="reportsPending"
+              @click="filterReportsByAccount(null)"
+            >
+              Clear account filter for {{ reportAccount.name }}
+            </button>
+          </form>
+          <p v-if="!reports.installations.length" class="mt-4 text-sm text-studio-muted">
+            No optional setup reports received.
+          </p>
+          <ul v-else class="mt-4 divide-y divide-studio-rule">
+            <li
+              v-for="entry in reports.installations"
+              :key="entry.id"
+              class="grid gap-2 py-3 text-sm sm:grid-cols-4"
+            >
+              <div>
+                <button
+                  type="button"
+                  class="portal-link font-semibold"
+                  :disabled="reportsPending"
+                  :aria-expanded="reportInstallation === entry.id"
+                  @click="reportDetails(entry.id)"
+                >
+                  {{ entry.advocate }}
+                </button>
+                <button
+                  type="button"
+                  class="portal-link block"
+                  :disabled="reportsPending"
+                  :aria-label="`Filter to account ${entry.account}`"
+                  @click="filterReportsByAccount({ id: entry.accountId, name: entry.account })"
+                >
+                  {{ entry.account }}
+                </button>
+              </div>
+              <p>Model · {{ reportLabels[entry.setup || ''] || 'Unknown' }}</p>
+              <p>Diagnostics · {{ reportLabels[entry.diagnostic || ''] || 'Unknown' }}</p>
+              <p v-if="!entry.enabled">Reporting disabled</p>
+              <p v-else-if="!entry.lastReport">Never reported</p>
+              <p v-else>
+                <span v-if="Date.now() - entry.lastReport > 7 * 86_400_000">Stale · </span>
+                <NuxtTime :datetime="entry.lastReport" date-style="medium" />
+              </p>
+            </li>
+          </ul>
+          <div
+            v-if="reports.page > 1 || reports.installations.length === 100"
+            class="mt-4 flex gap-3"
+          >
+            <button
+              type="button"
+              class="portal-button-secondary"
+              :disabled="reports.page <= 1 || reportsPending"
+              @click="pageReports(-1)"
+            >
+              Previous page
+            </button>
+            <button
+              type="button"
+              class="portal-button-secondary"
+              :disabled="reports.installations.length < 100 || reportsPending"
+              @click="pageReports(1)"
+            >
+              Next page
+            </button>
+          </div>
+          <section v-if="reports.detail" class="mt-6 border border-studio-rule p-4">
+            <h3 class="font-semibold">
+              {{ reports.detail.advocate }} · {{ reports.detail.account }}
+            </h3>
+            <p class="text-sm">
+              {{ reports.detail.enabled ? 'Reporting enabled' : 'Reporting disabled' }}
+            </p>
+            <template v-if="reports.detail.inventory">
+              <h4 class="mt-4 font-semibold">Last reported model inventory</h4>
+              <p class="text-sm">
+                <NuxtTime
+                  :datetime="reports.detail.inventory.reportedAt"
+                  date-style="medium"
+                  time-zone="UTC"
+                />
+                · {{ reports.detail.inventory.platform }} ·
+                {{ reports.detail.inventory.aiEnabled ? 'Local AI enabled' : 'Local AI disabled' }}
+              </p>
+              <p v-if="!reports.detail.inventory.releases.length" class="text-sm">
+                No verified models reported.
+              </p>
+              <ul v-else class="mt-2 text-sm">
+                <li
+                  v-for="release in reports.detail.inventory.releases"
+                  :key="release.releaseSha256"
+                >
+                  {{ release.modelId }} ·
+                  <code :title="release.releaseSha256">{{
+                    release.releaseSha256.slice(0, 12)
+                  }}</code>
+                </li>
+              </ul>
+            </template>
+            <p
+              v-if="!reports.detail.activity.length && !reports.detail.attempts.length"
+              class="mt-3 text-sm"
+            >
+              No activity reported in this period.
+            </p>
+            <ul v-if="reports.detail.activity.length" class="mt-3 divide-y divide-studio-rule">
+              <li
+                v-for="(entry, index) in reports.detail.activity"
+                :key="index"
+                class="py-2 text-sm"
+              >
+                <NuxtTime :datetime="entry.day" date-style="medium" time-zone="UTC" />
+                <span v-if="entry.executionKind"> · {{ entry.executionKind }}</span>
+                <span v-else-if="entry.kind !== 'job_requested' && entry.kind !== 'review_counts'">
+                  · {{ entry.model }}</span
+                >
+                ·
+                {{
+                  entry.feature
+                    ? featureLabels[entry.feature] || entry.feature
+                    : reportLabels[entry.kind] || entry.kind
+                }}
+                <span v-if="entry.review">
+                  · {{ entry.review.accepted }} accepted · {{ entry.review.edited }} edited ·
+                  {{ entry.review.rejected }} dismissed
+                </span>
+                <span v-else>
+                  · {{ entry.count }}
+                  {{ entry.outcome || (entry.kind === 'job_requested' ? 'requested' : '') }}
+                </span>
+              </li>
+            </ul>
+            <template v-if="reports.detail.attempts.length">
+              <h4 class="mt-4 font-semibold">Model runtime attempts</h4>
+              <ul class="mt-2 divide-y divide-studio-rule">
+                <li
+                  v-for="row in reports.detail.attempts"
+                  :key="row.release + row.backend"
+                  class="py-2 text-sm"
+                >
+                  {{ row.model }} · {{ row.backend === 'metal' ? 'Metal' : 'CPU' }} ·
+                  {{ row.attempts }} attempts · {{ row.executed }} ran inference ·
+                  {{ row.completed }} completed
+                </li>
+              </ul>
+            </template>
+          </section>
+        </template>
+      </section>
+    </div>
+  </NuxtLayout>
+</template>

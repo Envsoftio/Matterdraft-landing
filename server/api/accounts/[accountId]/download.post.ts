@@ -1,14 +1,13 @@
-import { randomUUID } from 'node:crypto'
-import { client } from '../../../../lib/db'
 import { isDesktopDownloadPlatform } from '../../../../lib/desktop-download-platforms'
 import { applicationFailure, applicationRoute } from '../../../utils/application-error'
 import { requireAccount } from '../../../utils/customer-account'
-import { getDesktopInstallers, makeInstallerDownloadUrl } from '../../../utils/desktop-installers'
+import { getDesktopInstallers } from '../../../utils/desktop-installers'
 import { readSameOriginJson } from '../../../utils/json-request'
 
 export default applicationRoute('/api/accounts/[accountId]/download', async (event) => {
   setHeader(event, 'Cache-Control', 'private, no-store')
-  const { user } = await requireAccount(event, getRouterParam(event, 'accountId') || '')
+  const accountId = getRouterParam(event, 'accountId') || ''
+  await requireAccount(event, accountId)
   const { platform, version, releaseTag } = await readSameOriginJson(event)
   if (!isDesktopDownloadPlatform(platform) || typeof version !== 'string') applicationFailure(422)
 
@@ -20,11 +19,6 @@ export default applicationRoute('/api/accounts/[accountId]/download', async (eve
   )
     applicationFailure(409)
 
-  const url = await makeInstallerDownloadUrl(installer)
-  await client.execute({
-    sql: `INSERT INTO desktop_download (id, user_id, platform, version, requested_at)
-      VALUES (?, ?, ?, ?, ?)`,
-    args: [randomUUID(), user.id, installer.platform, installer.releaseTag, Date.now()],
-  })
-  return { url }
+  const query = new URLSearchParams({ releaseTag: installer.releaseTag })
+  return { url: `/api/accounts/${encodeURIComponent(accountId)}/download/${platform}?${query}` }
 })

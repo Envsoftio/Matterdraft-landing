@@ -23,6 +23,7 @@ import {
   LifeBuoy,
   CreditCard,
   Download,
+  Cpu,
   House,
   LockKeyhole,
   ScrollText,
@@ -123,9 +124,18 @@ const initials = computed(
 )
 watch(
   () => router.currentRoute.value.fullPath,
-  async () => {
+  async (destination) => {
     if (mobileOpen.value) {
       mobileOpen.value = false
+      nuxtApp.hooks.hookOnce('page:finish', async () => {
+        await nextTick()
+        if (
+          router.currentRoute.value.fullPath === destination &&
+          document.activeElement === document.body
+        ) {
+          document.getElementById('main-content')?.focus()
+        }
+      })
       await nextTick()
       document.getElementById('main-content')?.focus()
     }
@@ -270,6 +280,23 @@ async function signOut() {
               exact-active-class="portal-nav-active"
             >
               <Download :size="18" aria-hidden="true" />Installer downloads
+            </NuxtLink>
+            <NuxtLink
+              v-if="context?.staffRole === 'super_admin'"
+              to="/internal/ai-models"
+              class="portal-nav-link"
+              exact-active-class="portal-nav-active"
+            >
+              <Cpu :size="18" aria-hidden="true" />AI models
+            </NuxtLink>
+            <NuxtLink
+              v-if="
+                context?.staffRole === 'product_analyst' || context?.staffRole === 'super_admin'
+              "
+              to="/internal/ai-analytics"
+              class="portal-nav-link"
+            >
+              <Cpu :size="18" aria-hidden="true" />AI analytics
             </NuxtLink>
             <NuxtLink
               v-if="context?.staffRole === 'super_admin'"
