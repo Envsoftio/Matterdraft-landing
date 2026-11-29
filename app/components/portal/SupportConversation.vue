@@ -82,6 +82,7 @@ async function checkConversation() {
   }
 }
 async function changeStatus() {
+  if (busy.value || !status.value || status.value === data.value?.ticket.status) return
   busy.value = true
   replyError.value = ''
   try {
@@ -137,7 +138,10 @@ async function changeStatus() {
               :options="['open', 'awaiting_support', 'awaiting_customer', 'resolved', 'closed']"
             />
           </div>
-          <button class="portal-button-secondary" :disabled="busy || status === data.ticket.status">
+          <button
+            class="portal-button-secondary"
+            :disabled="busy || !status || status === data.ticket.status"
+          >
             Update status
           </button>
         </form>

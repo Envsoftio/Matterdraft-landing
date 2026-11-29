@@ -84,7 +84,7 @@ async function screen(person, path, name, width = 390, height = 844) {
   await person.page.setViewportSize({ width, height })
   await person.page.goto(`${origin}${path}`)
   await hydrated(person.page)
-  await person.page.locator('.portal, .portal-auth').waitFor()
+  await person.page.locator('.portal, .portal-auth, main.sign-in').waitFor()
   await person.page.evaluate(() => document.fonts.ready)
   await person.page.screenshot({ path: `${directory}/${name}-${width}.png`, fullPage: true })
   assert.ok(
@@ -126,7 +126,12 @@ async function signIn(
   }
 }
 async function person(name, { ui = false, invitationToken, browserSignIn = true } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions()
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    locale,
+    timezoneId: timeZone,
+  })
   const page = await context.newPage()
   page.on('pageerror', (error) => browserErrors.push(error.name))
   page.on('console', (message) => {
@@ -364,34 +369,52 @@ try {
   if (process.env.PORTAL_CHECK_INSTALLERS === '1') {
     const sample = { platform: 'macos-arm64', version: '0.1.1', releaseTag: 'v0.1.1-unsigned.7' }
     assert.equal(catalog.installers.length, 4)
-    assert.ok(catalog.installers.every((entry) => !Object.hasOwn(entry, 'url')))
+    assert.ok(catalog.installers.every((entry) => !Object.hasOwn(entry, 'asset')))
     assert.ok(catalog.installers.every((entry) => entry.unsigned))
     await api(owner, installerApi, 'POST', sample, 403, { Origin: 'https://other.example.test' })
     await api(owner, installerApi, 'POST', { ...sample, version: '0.1.0' }, 409)
     await api(owner, installerApi, 'POST', { ...sample, releaseTag: 'v0.1.1-unsigned.6' }, 409)
     await screen(owner, installerPage, 'installer-mac')
-    await owner.page
-      .getByText('Drag', { exact: false })
-      .filter({ hasText: 'into Applications' })
-      .waitFor()
-    const installerHost = 'https://github.com/Envsoftio/advocate_app/releases/download/'
-    await owner.page.route(installerHost + '**', async (intercept) => {
-      const downloadUrl = new URL(intercept.request().url())
-      assert.equal(downloadUrl.pathname.split('/')[5], 'v0.1.1-unsigned.7')
-      await intercept.fulfill({
-        status: 200,
-        contentType: 'application/octet-stream',
-        headers: {
-          'Content-Disposition': `attachment; filename="${downloadUrl.pathname.split('/').at(-1)}"`,
-        },
-        body: 'isolated GitHub release fixture',
-      })
-    })
+    const installGuide = owner.page.getByRole('region', { name: 'How to install' })
+    await installGuide.getByText('Open Anyway', { exact: true }).waitFor()
+    await installGuide.getByText(/^xattr -dr com\.apple\.quarantine/).waitFor()
+    const issued = await api(owner, installerApi, 'POST', sample)
+    assert.equal(issued.url, `${installerApi}/macos-arm64?releaseTag=v0.1.1-unsigned.7`)
+    await api(unverified, issued.url, 'GET', undefined, 403)
+    await api(outsider, issued.url, 'GET', undefined, 404)
+    await api(owner, issued.url, 'GET', undefined, 403, { 'Sec-Fetch-Site': 'cross-site' })
+    await owner.page.route(
+      (url) =>
+        url.origin === origin &&
+        ['macos-x64', 'windows-x64', 'linux-x64'].some(
+          (platform) => url.pathname === `${installerApi}/${platform}`,
+        ),
+      async (intercept) => {
+        const redirect = await intercept.fetch({ maxRedirects: 0 })
+        assert.equal(redirect.status(), 302)
+        const downloadUrl = new URL(redirect.headers().location)
+        assert.equal(downloadUrl.origin, 'https://release-assets.githubusercontent.com')
+        assert.equal(downloadUrl.pathname.split('/')[1], 'v0.1.1-unsigned.7')
+        await intercept.fulfill({
+          status: 200,
+          contentType: 'application/octet-stream',
+          headers: {
+            'Content-Disposition': `attachment; filename="${downloadUrl.pathname.split('/').at(-1)}"`,
+          },
+          body: 'isolated GitHub release fixture',
+        })
+      },
+    )
     for (const fixture of [
       {
         label: 'Mac with Apple silicon',
-        step: 'Open the downloaded .dmg file.',
+        step: 'Open Anyway',
         package: 'macOS-arm64-unsigned.dmg',
+      },
+      {
+        label: 'Mac with Intel',
+        step: 'Open Anyway',
+        package: 'macOS-x64-unsigned.dmg',
       },
       {
         label: 'Windows 64-bit',
@@ -405,13 +428,35 @@ try {
       },
     ]) {
       await owner.page.getByRole('radio', { name: fixture.label }).check()
-      await owner.page.getByText(fixture.step, { exact: true }).waitFor()
+      await installGuide.getByText(fixture.step, { exact: true }).waitFor()
+      const downloadButton = owner.page.getByRole('button', { name: 'Download installer' })
       const [transfer] = await Promise.all([
         owner.page.waitForEvent('download'),
-        owner.page.getByRole('button', { name: 'Download installer' }).click(),
+        downloadButton.click(),
       ])
       assert.equal(transfer.suggestedFilename(), `MatterDraft-Studio-0.1.1-${fixture.package}`)
       assert.equal(await readFile(await transfer.path(), 'utf8'), 'isolated GitHub release fixture')
+      const guideDialog = owner.page.getByRole('dialog', { name: 'Install MatterDraft Studio' })
+      await guideDialog.getByText(fixture.step, { exact: true }).waitFor()
+      await guideDialog
+        .getByRole('status')
+        .filter({ hasText: 'Check your browser’s downloads' })
+        .waitFor()
+      if (fixture.label === 'Mac with Apple silicon') {
+        await guideDialog.getByText(/^xattr -dr com\.apple\.quarantine/).waitFor()
+      }
+      if (fixture.label === 'Windows 64-bit') {
+        assert.deepEqual(await guideDialog.locator('figcaption').allTextContents(), [
+          'Select More info.',
+          'Select Run anyway.',
+        ])
+      }
+      await owner.page.keyboard.press('Escape')
+      await guideDialog.waitFor({ state: 'hidden' })
+      await expect(
+        () => downloadButton.evaluate((button) => button === document.activeElement),
+        'Closing the installation guide restores focus to the download button',
+      )
     }
     const downloads = await db.execute({
       sql: 'SELECT platform, version FROM desktop_download WHERE user_id = ? ORDER BY platform',
@@ -422,6 +467,7 @@ try {
       [
         ['linux-x64', 'v0.1.1-unsigned.7'],
         ['macos-arm64', 'v0.1.1-unsigned.7'],
+        ['macos-x64', 'v0.1.1-unsigned.7'],
         ['windows-x64', 'v0.1.1-unsigned.7'],
       ],
     )
@@ -436,7 +482,22 @@ try {
     note('Verified download authorization and the no-release state')
   }
   await owner.page.getByRole('link', { name: 'Back to Home' }).click()
-  await owner.page.getByRole('button', { name: 'Start free trial' }).click()
+  await owner.page
+    .getByRole('heading', { name: 'Activate your trial in MatterDraft Studio' })
+    .waitFor()
+  assert.equal(await owner.page.getByRole('button', { name: 'Start free trial' }).count(), 0)
+  // The desktop activation path owns trial issuance. Seed its saved state for the portal views.
+  const trialStartedAt = Date.now()
+  await db.execute({
+    sql: 'INSERT INTO licence_trial (account_id, started_by_user_id, started_at, expires_at) VALUES (?, ?, ?, ?)',
+    args: [
+      owner.accounts[0].id,
+      owner.id,
+      trialStartedAt,
+      trialStartedAt + 7 * 24 * 60 * 60 * 1000,
+    ],
+  })
+  await owner.page.reload()
   await owner.page.getByRole('heading', { name: 'Your trial is active' }).waitFor()
   await owner.page.getByRole('button', { name: 'Open navigation' }).click()
   await owner.page
@@ -461,7 +522,7 @@ try {
     })
   }
   note(
-    'Advocate sign-in opens Home. Trial start, expiry and billing links use the personal workspace',
+    'Advocate sign-in opens Home. Desktop activation guidance, trial expiry and billing use the personal workspace',
   )
   await owner.page.getByRole('button', { name: /Switch workspace/ }).click()
   await owner.page.getByRole('menuitem', { name: 'Manage workspaces' }).click()
@@ -485,7 +546,12 @@ try {
     await associate.page.getByRole('link', { name: 'Plans & billing', exact: true }).count(),
     0,
   )
-  assert.equal(await associate.page.getByRole('button', { name: 'Start free trial' }).count(), 0)
+  assert.equal(
+    await associate.page
+      .getByRole('heading', { name: 'Activate your trial in MatterDraft Studio' })
+      .count(),
+    0,
+  )
   const { accounts: associateAccounts } = await api(associate, '/api/portal/context')
   assert.deepEqual(
     associateAccounts.map(({ id, accountType, role }) => [id, accountType, role]),

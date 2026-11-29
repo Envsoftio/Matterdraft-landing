@@ -1,0 +1,1092 @@
+import { randomUUID } from 'node:crypto'
+import type { Client, Transaction } from '@libsql/client'
+import { readAiHealthAlerts } from '../../lib/ai-health-alerts.ts'
+import {
+  configuredAggregateRetention,
+  firstReportingDay,
+  reportingRetention,
+  reportingRetentionWrites,
+} from '../../lib/ai-reporting-retention.ts'
+import { ApplicationError, applicationFailure } from './application-error.ts'
+import {
+  aiAdvancedModel,
+  aiBalancedModel,
+  aiModel,
+  aiProfessionalModel,
+  aiSearchModel,
+} from './ai-models.ts'
+
+const HOUR = 3_600_000
+const REPORT_BATCHES_PER_HOUR = 120
+export { reportingRetention }
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const digest = /^[0-9a-f]{64}$/
+const transferSignals = [
+  'download_started',
+  'download_cancelled',
+  'download_network',
+  'download_storage',
+  'download_integrity',
+  'download_source',
+  'download_policy',
+  'download_failed',
+]
+const kinds = new Set([
+  'installed',
+  'removed',
+  'test_passed',
+  'test_failed',
+  'resource_wait',
+  ...transferSignals,
+])
+const modelFeatures = new Set(['AI-01', 'AI-02', 'AI-04', 'AI-05', 'AI-07', 'AI-08', 'AI-14'])
+const localFeatures = new Set(['AI-06', 'AI-11', 'AI-12', 'AI-13', 'AI-15', 'AI-16'])
+const features = new Set([...modelFeatures, ...localFeatures])
+const reviewFeatures = new Set(['AI-01', 'AI-02', 'AI-03', 'AI-04', 'AI-05', 'AI-08', 'AI-14'])
+const outcomes = new Set(['completed', 'partial', 'cancelled', 'deferred', 'failed'])
+const attemptOutcomes = new Set([
+  'completed',
+  'failed',
+  'cancelled',
+  'resource_pressure',
+  'timed_out',
+])
+const platforms = new Set(['macos-arm64', 'macos-x64', 'windows-x64', 'linux-x64'])
+const modelsByTier = {
+  essential: aiModel.id,
+  balanced: aiBalancedModel.id,
+  advanced: aiAdvancedModel.id,
+  professional: aiProfessionalModel.id,
+  search: aiSearchModel.id,
+}
+const modelReleases: Partial<Record<keyof typeof modelsByTier, string>> = {
+  essential: aiModel.sha256,
+  balanced: aiBalancedModel.sha256,
+  search: aiSearchModel.sha256,
+}
+
+function modelTier(value: unknown): value is keyof typeof modelsByTier {
+  return typeof value === 'string' && Object.hasOwn(modelsByTier, value)
+}
+
+async function approvedRelease(tx: Transaction, release: string, modelId: string) {
+  const persisted = await tx.execute({
+    sql: 'SELECT 1 FROM ai_model_release WHERE sha256 = ? AND model_id = ? AND first_published_at IS NOT NULL',
+    args: [release, modelId],
+  })
+  return persisted.rows.length > 0
+}
+
+function exact(input: unknown, keys: string[]): Record<string, unknown> {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Array.isArray(input) ||
+    Object.keys(input).length !== keys.length ||
+    keys.some((key) => !Object.hasOwn(input, key))
+  )
+    applicationFailure(422)
+  return input as Record<string, unknown>
+}
+
+function duration(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 86_400_000
+  )
+}
+
+function attemptData(record: unknown, currentHour: number, cutoff: number) {
+  const { id, model, hour, schema_version, attempt } = exact(record, [
+    'id',
+    'kind',
+    'hour',
+    'schema_version',
+    'model',
+    'attempt',
+  ])
+  if (
+    schema_version !== 1 ||
+    typeof id !== 'string' ||
+    !uuid.test(id) ||
+    !modelTier(model) ||
+    typeof hour !== 'number' ||
+    !Number.isSafeInteger(hour) ||
+    hour > currentHour + 1 ||
+    hour < Math.floor(cutoff / HOUR)
+  )
+    applicationFailure(422)
+  const {
+    jobId,
+    feature,
+    releaseSha256,
+    backend,
+    outcome,
+    durationMs,
+    loadMs,
+    loaded,
+    inferenceMs,
+  } = exact(attempt, [
+    'jobId',
+    'feature',
+    'releaseSha256',
+    'backend',
+    'outcome',
+    'durationMs',
+    'loadMs',
+    'loaded',
+    'inferenceMs',
+  ])
+  if (
+    typeof jobId !== 'string' ||
+    !uuid.test(jobId) ||
+    typeof feature !== 'string' ||
+    !modelFeatures.has(feature) ||
+    typeof releaseSha256 !== 'string' ||
+    !digest.test(releaseSha256) ||
+    (backend !== 'cpu' && backend !== 'metal') ||
+    (model === 'search' && backend !== 'cpu') ||
+    typeof outcome !== 'string' ||
+    !attemptOutcomes.has(outcome) ||
+    !duration(durationMs) ||
+    (loadMs !== null && (!duration(loadMs) || loadMs > durationMs)) ||
+    (inferenceMs !== null && (!duration(inferenceMs) || inferenceMs > durationMs)) ||
+    (loadMs === null ? loaded !== null : typeof loaded !== 'boolean') ||
+    (loaded === false && (inferenceMs !== null || outcome === 'completed'))
+  )
+    applicationFailure(422)
+  return {
+    attempt: true as const,
+    id,
+    hour,
+    jobId,
+    feature,
+    modelId: modelsByTier[model],
+    releaseSha256,
+    baselineRelease: releaseSha256 === modelReleases[model],
+    backend,
+    outcome,
+    durationMs,
+    loadMs,
+    loaded: loaded === null ? null : Number(loaded),
+    inferenceMs,
+  }
+}
+
+function inventoryData(record: unknown, currentHour: number, cutoff: number) {
+  const { id, hour, schema_version, inventory } = exact(record, [
+    'id',
+    'kind',
+    'hour',
+    'schema_version',
+    'inventory',
+  ])
+  if (
+    schema_version !== 1 ||
+    typeof id !== 'string' ||
+    !uuid.test(id) ||
+    typeof hour !== 'number' ||
+    !Number.isSafeInteger(hour) ||
+    hour > currentHour + 1 ||
+    hour < Math.floor(cutoff / HOUR)
+  )
+    applicationFailure(422)
+  const { sequence, aiEnabled, platform, releases } = exact(inventory, [
+    'sequence',
+    'aiEnabled',
+    'platform',
+    'releases',
+  ])
+  if (
+    typeof sequence !== 'number' ||
+    !Number.isSafeInteger(sequence) ||
+    sequence < 1 ||
+    typeof aiEnabled !== 'boolean' ||
+    typeof platform !== 'string' ||
+    !platforms.has(platform) ||
+    !Array.isArray(releases) ||
+    releases.length > 17
+  )
+    applicationFailure(422)
+  const seen = new Set<string>()
+  const verifiedShape = releases.map((entry) => {
+    const { model, releaseSha256 } = exact(entry, ['model', 'releaseSha256'])
+    if (
+      !modelTier(model) ||
+      typeof releaseSha256 !== 'string' ||
+      !digest.test(releaseSha256) ||
+      seen.has(releaseSha256)
+    )
+      applicationFailure(422)
+    seen.add(releaseSha256)
+    return { model, modelId: modelsByTier[model], releaseSha256 }
+  })
+  return {
+    inventory: true as const,
+    id,
+    hour,
+    sequence,
+    aiEnabled,
+    platform,
+    releases: verifiedShape,
+  }
+}
+
+function eventData(record: unknown, currentHour: number, cutoff: number) {
+  const kind = (record as { kind?: unknown } | null)?.kind
+  if (kind === 'model_attempt') return attemptData(record, currentHour, cutoff)
+  if (kind === 'model_inventory') return inventoryData(record, currentHour, cutoff)
+  if (kind === 'review_counts') {
+    const { id, hour, schema_version, review } = exact(record, [
+      'id',
+      'hour',
+      'kind',
+      'schema_version',
+      'review',
+    ])
+    if (
+      schema_version !== 1 ||
+      typeof id !== 'string' ||
+      !uuid.test(id) ||
+      typeof hour !== 'number' ||
+      !Number.isSafeInteger(hour) ||
+      hour > currentHour + 1 ||
+      hour < Math.floor(cutoff / HOUR)
+    )
+      applicationFailure(422)
+    const { feature, accepted, edited, rejected } = exact(review, [
+      'feature',
+      'accepted',
+      'edited',
+      'rejected',
+    ])
+    const isCount = (value: unknown): value is number =>
+      typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 300
+    if (
+      typeof feature !== 'string' ||
+      !reviewFeatures.has(feature) ||
+      !isCount(accepted) ||
+      !isCount(edited) ||
+      !isCount(rejected) ||
+      accepted + edited + rejected === 0
+    )
+      applicationFailure(422)
+    return {
+      id,
+      kind,
+      hour,
+      feature,
+      modelId: aiModel.id,
+      jobId: null,
+      outcome: null,
+      durationMs: null,
+      executed: null,
+      usedModels: null,
+      fallback: null,
+      executionKind: null,
+      review: { accepted, edited, rejected },
+    }
+  }
+  const jobEvent = kind === 'job_requested' || kind === 'job_terminal'
+  const hasModel = !!record && typeof record === 'object' && Object.hasOwn(record, 'model')
+  const keys = ['id', 'kind', 'hour']
+  if (jobEvent) keys.push('job')
+  if (hasModel) keys.push('model')
+  const item = exact(record, keys)
+  const { id, hour } = item
+  if (
+    typeof id !== 'string' ||
+    !uuid.test(id) ||
+    typeof kind !== 'string' ||
+    (!jobEvent && !kinds.has(kind)) ||
+    typeof hour !== 'number' ||
+    !Number.isSafeInteger(hour) ||
+    hour > currentHour + 1 ||
+    hour < Math.floor(cutoff / HOUR)
+  )
+    applicationFailure(422)
+  const model = item.model
+  if (hasModel && (kind === 'job_requested' || !modelTier(model))) applicationFailure(422)
+  const modelId = modelTier(model) ? modelsByTier[model] : aiModel.id
+  const base = { id, kind, hour, modelId, usedModels: null, fallback: null, executionKind: null }
+  if (!jobEvent)
+    return { ...base, jobId: null, feature: null, outcome: null, durationMs: null, executed: null }
+  const terminal = kind === 'job_terminal'
+  const fields = terminal
+    ? ['jobId', 'feature', 'outcome', 'durationMs', 'executed']
+    : ['jobId', 'feature']
+  if (terminal && item.job && typeof item.job === 'object') {
+    for (const field of ['usedModels', 'fallback', 'executionKind']) {
+      if (Object.hasOwn(item.job, field)) fields.push(field)
+    }
+  }
+  const { jobId, feature, outcome, durationMs, executed, usedModels, fallback, executionKind } =
+    exact(item.job, fields)
+  if (
+    typeof jobId !== 'string' ||
+    !uuid.test(jobId) ||
+    typeof feature !== 'string' ||
+    !features.has(feature)
+  )
+    applicationFailure(422)
+  if (!terminal) return { ...base, jobId, feature, outcome: null, durationMs: null, executed: null }
+  const local = executionKind === 'deterministic' || executionKind === 'cached'
+  if (
+    typeof outcome !== 'string' ||
+    !outcomes.has(outcome) ||
+    typeof durationMs !== 'number' ||
+    !Number.isSafeInteger(durationMs) ||
+    durationMs < 0 ||
+    durationMs > 86_400_000 ||
+    typeof executed !== 'boolean' ||
+    (outcome === 'deferred' && executed) ||
+    (fallback !== undefined && typeof fallback !== 'boolean') ||
+    (executionKind !== undefined && !local) ||
+    (!local && !modelFeatures.has(feature)) ||
+    (local &&
+      (!localFeatures.has(feature) ||
+        executed ||
+        hasModel ||
+        usedModels !== undefined ||
+        fallback !== undefined))
+  )
+    applicationFailure(422)
+  let confirmedModels: string | null = null
+  if (usedModels !== undefined) {
+    if (
+      !executed ||
+      !Array.isArray(usedModels) ||
+      !usedModels.length ||
+      usedModels.length > Object.keys(modelsByTier).length ||
+      !usedModels.every(modelTier) ||
+      new Set(usedModels).size !== usedModels.length ||
+      !hasModel ||
+      !modelTier(model) ||
+      !usedModels.includes(model)
+    )
+      applicationFailure(422)
+    confirmedModels = JSON.stringify(
+      usedModels.map((tier) => modelsByTier[tier as keyof typeof modelsByTier]),
+    )
+  }
+  return {
+    ...base,
+    jobId,
+    feature,
+    outcome,
+    durationMs,
+    executed: Number(executed),
+    executionKind: local ? executionKind : null,
+    usedModels: confirmedModels,
+    fallback: typeof fallback === 'boolean' ? Number(fallback) : null,
+  }
+}
+
+export async function updateAiReporting(
+  db: Client,
+  userId: string,
+  accountId: string,
+  data: Record<string, unknown>,
+) {
+  const now = Date.now()
+  const cutoff = now - reportingRetention
+  const currentHour = Math.floor(now / HOUR)
+  const account = (
+    await db.execute({
+      sql: 'SELECT 1 FROM account_membership WHERE account_id = ? AND user_id = ?',
+      args: [accountId, userId],
+    })
+  ).rows[0]
+  if (!account) applicationFailure(403)
+  if (data.action === 'delete') {
+    exact(data, ['action', 'accountId'])
+    await db.batch(
+      [
+        {
+          sql: 'DELETE FROM ai_reporting_daily_usage WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
+          args: [accountId, userId],
+        },
+        {
+          sql: 'DELETE FROM ai_reporting_model_attempt WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
+          args: [accountId, userId],
+        },
+        {
+          sql: 'DELETE FROM ai_reporting_inventory WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
+          args: [accountId, userId],
+        },
+        {
+          sql: 'DELETE FROM ai_reporting_event WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
+          args: [accountId, userId],
+        },
+        {
+          sql: 'UPDATE ai_reporting_installation SET enabled=0,feature_activity=0,consent_version=consent_version+1,updated_at=?,ingest_hour=0,ingest_batches=0,rejected_events=0 WHERE account_id=? AND user_id=?',
+          args: [now, accountId, userId],
+        },
+      ],
+      'write',
+    )
+    return { deleted: true }
+  }
+  if (typeof data.installationId !== 'string' || !uuid.test(data.installationId))
+    applicationFailure(422)
+  const installation = data.installationId
+  if (data.action === 'consent') {
+    const declaresFeatureActivity = Object.hasOwn(data, 'featureActivity')
+    const keys = ['action', 'accountId', 'installationId', 'enabled']
+    exact(data, declaresFeatureActivity ? [...keys, 'featureActivity'] : keys)
+    if (
+      typeof data.enabled !== 'boolean' ||
+      (declaresFeatureActivity && typeof data.featureActivity !== 'boolean') ||
+      (!data.enabled && data.featureActivity === true)
+    )
+      applicationFailure(422)
+    const result = await db.execute({
+      sql: `INSERT INTO ai_reporting_installation (id, account_id, user_id, enabled, feature_activity, consent_version, updated_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled,
+        feature_activity = excluded.feature_activity,
+        consent_version = consent_version + CASE WHEN enabled = excluded.enabled AND
+          feature_activity = excluded.feature_activity THEN 0 ELSE 1 END,
+        updated_at = excluded.updated_at
+      WHERE account_id = excluded.account_id AND user_id = excluded.user_id
+      RETURNING enabled, feature_activity, consent_version`,
+      args: [
+        installation,
+        accountId,
+        userId,
+        Number(data.enabled),
+        Number(data.featureActivity === true),
+        now,
+      ],
+    })
+    if (!result.rows[0]) applicationFailure(403)
+    return {
+      enabled: result.rows[0].enabled === 1,
+      consentVersion: Number(result.rows[0].consent_version),
+      ...(declaresFeatureActivity
+        ? { featureActivity: result.rows[0].feature_activity === 1 }
+        : {}),
+    }
+  }
+  const partialAck = data.partialAck === true
+  const reportKeys = ['action', 'accountId', 'installationId', 'consentVersion', 'events']
+  exact(data, partialAck ? [...reportKeys, 'partialAck'] : reportKeys)
+  if (
+    data.action !== 'report' ||
+    typeof data.consentVersion !== 'number' ||
+    !Number.isSafeInteger(data.consentVersion) ||
+    data.consentVersion < 1 ||
+    !Array.isArray(data.events) ||
+    data.events.length < 1 ||
+    data.events.length > 32
+  )
+    applicationFailure(422)
+  const version = data.consentVersion
+  const charge = await db.execute({
+    sql: `UPDATE ai_reporting_installation AS i SET
+        ingest_batches=CASE WHEN ingest_hour=?1 THEN MIN(ingest_batches+1,?2+1) ELSE 1 END,
+        rejected_events=CASE WHEN ingest_hour=?1 THEN rejected_events ELSE 0 END,
+        ingest_hour=?1
+      WHERE i.id=?3 AND i.account_id=?4 AND i.user_id=?5 AND i.consent_version=?6 AND i.enabled=1
+        AND EXISTS (SELECT 1 FROM account_membership m WHERE m.account_id=i.account_id AND m.user_id=i.user_id)
+      RETURNING ingest_batches`,
+    args: [currentHour, REPORT_BATCHES_PER_HOUR, installation, accountId, userId, version],
+  })
+  if (!charge.rows[0]) applicationFailure(403)
+  if (Number(charge.rows[0].ingest_batches) > REPORT_BATCHES_PER_HOUR) applicationFailure(429)
+  const events: ReturnType<typeof eventData>[] = []
+  const rejected = new Set<string>()
+  for (const record of data.events) {
+    try {
+      events.push(eventData(record, currentHour, cutoff))
+    } catch (error) {
+      const id = (record as { id?: unknown } | null)?.id
+      if (
+        !partialAck ||
+        !(error instanceof ApplicationError) ||
+        error.code !== 'INVALID_INPUT' ||
+        typeof id !== 'string' ||
+        !uuid.test(id)
+      )
+        throw error
+      rejected.add(id)
+    }
+  }
+  const tx = await db.transaction('write')
+  const accepted: string[] = []
+  try {
+    const consent = await tx.execute({
+      sql: `SELECT i.feature_activity FROM ai_reporting_installation i
+        JOIN account_membership m ON m.account_id=i.account_id AND m.user_id=i.user_id
+        WHERE i.id = ? AND i.account_id = ? AND i.user_id = ? AND i.consent_version = ? AND i.enabled = 1`,
+      args: [installation, accountId, userId, version],
+    })
+    const currentConsent = consent.rows[0]
+    if (
+      !currentConsent ||
+      (currentConsent.feature_activity !== 1 &&
+        data.events.some((event) =>
+          ['job_requested', 'job_terminal', 'model_attempt', 'review_counts'].includes(event?.kind),
+        ))
+    )
+      applicationFailure(403)
+    const aggregateDays = configuredAggregateRetention()
+    await tx.batch(reportingRetentionWrites(now, aggregateDays))
+    for (const item of events) {
+      if ('inventory' in item) {
+        let allowedInventory = true
+        for (const release of item.releases) {
+          if (
+            release.releaseSha256 !== modelReleases[release.model] &&
+            !(await approvedRelease(tx, release.releaseSha256, release.modelId))
+          ) {
+            allowedInventory = false
+            break
+          }
+        }
+        if (!allowedInventory) {
+          if (!partialAck) applicationFailure(422)
+          rejected.add(item.id)
+          continue
+        }
+        await tx.execute({
+          sql: `INSERT INTO ai_reporting_inventory
+            (installation_id, consent_version, sequence, hour, received_at, ai_enabled, platform, releases)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (installation_id) DO UPDATE SET consent_version=excluded.consent_version,
+              sequence=excluded.sequence, hour=excluded.hour, received_at=excluded.received_at,
+              ai_enabled=excluded.ai_enabled, platform=excluded.platform, releases=excluded.releases
+            WHERE excluded.consent_version > consent_version OR
+              (excluded.consent_version = consent_version AND excluded.sequence > sequence AND excluded.hour >= hour)`,
+          args: [
+            installation,
+            version,
+            item.sequence,
+            item.hour,
+            now,
+            Number(item.aiEnabled),
+            item.platform,
+            JSON.stringify(
+              item.releases.map(({ modelId, releaseSha256 }) => ({ modelId, releaseSha256 })),
+            ),
+          ],
+        })
+        accepted.push(item.id)
+        continue
+      }
+      if ('attempt' in item) {
+        if (!item.baselineRelease) {
+          if (!(await approvedRelease(tx, item.releaseSha256, item.modelId))) {
+            if (!partialAck) applicationFailure(422)
+            rejected.add(item.id)
+            continue
+          }
+        }
+        await tx.execute({
+          sql: `INSERT OR IGNORE INTO ai_reporting_model_attempt
+            (installation_id,id,job_id,feature,model_id,release_sha256,backend,outcome,
+             hour,received_at,duration_ms,load_ms,loaded,inference_ms)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            installation,
+            item.id,
+            item.jobId,
+            item.feature,
+            item.modelId,
+            item.releaseSha256,
+            item.backend,
+            item.outcome,
+            item.hour,
+            now,
+            item.durationMs,
+            item.loadMs,
+            item.loaded,
+            item.inferenceMs,
+          ],
+        })
+        accepted.push(item.id)
+        continue
+      }
+      const saved = await tx.execute({
+        sql: `INSERT OR IGNORE INTO ai_reporting_event
+          (installation_id, id, model_id, kind, hour, received_at, job_id, feature, outcome, duration_ms, executed, used_models, fallback, execution_kind,
+           review_accepted, review_edited, review_rejected)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          installation,
+          item.id,
+          item.modelId,
+          item.kind,
+          item.hour,
+          now,
+          item.jobId,
+          item.feature,
+          item.outcome,
+          item.durationMs,
+          item.executed,
+          item.usedModels,
+          item.fallback,
+          item.executionKind,
+          'review' in item ? (item.review?.accepted ?? null) : null,
+          'review' in item ? (item.review?.edited ?? null) : null,
+          'review' in item ? (item.review?.rejected ?? null) : null,
+        ],
+      })
+      accepted.push(item.id)
+      const day = Math.floor(item.hour / 24)
+      if (
+        saved.rowsAffected === 1 &&
+        item.feature &&
+        day >= firstReportingDay(now, aggregateDays)
+      ) {
+        await tx.execute({
+          sql: `INSERT INTO ai_reporting_daily_usage
+            (installation_id,day,feature,requested,terminal,executed,completed,partial,cancelled,deferred,failed,fallback,deterministic,cached,
+             review_accepted,review_edited,review_rejected)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(installation_id,day,feature) DO UPDATE SET
+              requested=requested+excluded.requested, terminal=terminal+excluded.terminal,
+              executed=executed+excluded.executed, completed=completed+excluded.completed,
+              partial=partial+excluded.partial, cancelled=cancelled+excluded.cancelled,
+              deferred=deferred+excluded.deferred, failed=failed+excluded.failed,
+              fallback=fallback+excluded.fallback, deterministic=deterministic+excluded.deterministic, cached=cached+excluded.cached,
+              review_accepted=review_accepted+excluded.review_accepted, review_edited=review_edited+excluded.review_edited,
+              review_rejected=review_rejected+excluded.review_rejected`,
+          args: [
+            installation,
+            day,
+            item.feature,
+            Number(item.kind === 'job_requested'),
+            Number(item.kind === 'job_terminal'),
+            item.executed ?? 0,
+            Number(item.outcome === 'completed'),
+            Number(item.outcome === 'partial'),
+            Number(item.outcome === 'cancelled'),
+            Number(item.outcome === 'deferred'),
+            Number(item.outcome === 'failed'),
+            item.fallback ?? 0,
+            Number(item.outcome === 'completed' && item.executionKind === 'deterministic'),
+            Number(item.outcome === 'completed' && item.executionKind === 'cached'),
+            'review' in item ? (item.review?.accepted ?? 0) : 0,
+            'review' in item ? (item.review?.edited ?? 0) : 0,
+            'review' in item ? (item.review?.rejected ?? 0) : 0,
+          ],
+        })
+      }
+    }
+    for (const id of accepted) rejected.delete(id)
+    if (rejected.size) {
+      await tx.execute({
+        sql: 'UPDATE ai_reporting_installation SET rejected_events=rejected_events+? WHERE id=? AND ingest_hour=?',
+        args: [rejected.size, installation, currentHour],
+      })
+    }
+    await tx.commit()
+  } catch (error) {
+    await tx.rollback()
+    throw error
+  }
+  return { accepted, ...(rejected.size ? { rejected: [...rejected] } : {}) }
+}
+
+async function readAttemptMetrics(
+  db: Client,
+  boundary: number,
+  cutoff: number,
+  installationId: string | null = null,
+) {
+  const attempts = await db.execute({
+    sql: `WITH recent AS (
+        SELECT t.* FROM ai_reporting_model_attempt t
+        JOIN ai_reporting_installation i ON i.id=t.installation_id
+        WHERE i.enabled=1 AND i.feature_activity=1 AND t.hour>=?1 AND t.received_at>=?2
+          AND (?3 IS NULL OR t.installation_id=?3)
+      ), durations AS (
+        SELECT model_id,release_sha256,backend,'load' AS phase,load_ms AS duration
+        FROM recent WHERE loaded=1
+        UNION ALL
+        SELECT model_id,release_sha256,backend,'inference' AS phase,inference_ms AS duration
+        FROM recent WHERE outcome='completed' AND inference_ms IS NOT NULL
+      ), ranked AS (
+        SELECT *,ROW_NUMBER() OVER (PARTITION BY model_id,release_sha256,backend,phase ORDER BY duration) AS position,
+          COUNT(*) OVER (PARTITION BY model_id,release_sha256,backend,phase) AS samples
+        FROM durations
+      ), latency AS (
+        SELECT model_id,release_sha256,backend,
+          COUNT(CASE WHEN phase='load' THEN 1 END) AS load_samples,
+          MAX(CASE WHEN phase='load' AND samples>=5 AND position=(50*samples+99)/100 THEN duration END) AS load_p50,
+          MAX(CASE WHEN phase='load' AND samples>=5 AND position=(95*samples+99)/100 THEN duration END) AS load_p95,
+          COUNT(CASE WHEN phase='inference' THEN 1 END) AS inference_samples,
+          MAX(CASE WHEN phase='inference' AND samples>=5 AND position=(50*samples+99)/100 THEN duration END) AS inference_p50,
+          MAX(CASE WHEN phase='inference' AND samples>=5 AND position=(95*samples+99)/100 THEN duration END) AS inference_p95
+        FROM ranked GROUP BY model_id,release_sha256,backend
+      ), counts AS (
+        SELECT model_id,release_sha256,backend,COUNT(*) AS attempts,
+          COUNT(load_ms) AS cold_loads, COUNT(CASE WHEN loaded=1 THEN 1 END) AS loaded,
+          COUNT(inference_ms) AS executed, COUNT(CASE WHEN outcome='completed' THEN 1 END) AS completed,
+          COUNT(CASE WHEN outcome='failed' THEN 1 END) AS failed,
+          COUNT(CASE WHEN outcome='cancelled' THEN 1 END) AS cancelled,
+          COUNT(CASE WHEN outcome='resource_pressure' THEN 1 END) AS pressure,
+          COUNT(CASE WHEN outcome='timed_out' THEN 1 END) AS timed_out
+        FROM recent GROUP BY model_id,release_sha256,backend
+      )
+      SELECT * FROM counts LEFT JOIN latency USING (model_id,release_sha256,backend)
+      ORDER BY model_id,release_sha256,backend`,
+    args: [boundary, cutoff, installationId],
+  })
+  return attempts.rows.map((row) => ({
+    model: String(row.model_id),
+    release: String(row.release_sha256),
+    backend: String(row.backend),
+    attempts: Number(row.attempts),
+    coldLoads: Number(row.cold_loads),
+    loaded: Number(row.loaded),
+    executed: Number(row.executed),
+    completed: Number(row.completed),
+    failed: Number(row.failed),
+    cancelled: Number(row.cancelled),
+    pressure: Number(row.pressure),
+    timedOut: Number(row.timed_out),
+    loadSamples: Number(row.load_samples ?? 0),
+    loadP50: row.load_p50 === null ? null : Number(row.load_p50),
+    loadP95: row.load_p95 === null ? null : Number(row.load_p95),
+    inferenceSamples: Number(row.inference_samples ?? 0),
+    inferenceP50: row.inference_p50 === null ? null : Number(row.inference_p50),
+    inferenceP95: row.inference_p95 === null ? null : Number(row.inference_p95),
+  }))
+}
+
+export async function readAiReportUsage(db: Client, days: number) {
+  const now = Date.now()
+  const day = firstReportingDay(now, days)
+  const boundary = day * 24
+  const report = await db.execute({
+    sql: `SELECT d.feature,
+           SUM(d.requested) AS requested, SUM(d.terminal) AS terminal,
+           SUM(d.executed) AS executed,
+           COUNT(DISTINCT CASE WHEN d.executed>0 THEN i.account_id END) AS active_accounts,
+           SUM(d.completed) AS completed, SUM(d.partial) AS partial,
+           SUM(d.cancelled) AS cancelled, SUM(d.deferred) AS deferred,
+           SUM(d.failed) AS failed, SUM(d.fallback) AS fallback,
+           SUM(d.deterministic) AS deterministic, SUM(d.cached) AS cached,
+           SUM(d.review_accepted) AS review_accepted, SUM(d.review_edited) AS review_edited,
+           SUM(d.review_rejected) AS review_rejected
+      FROM ai_reporting_daily_usage d JOIN ai_reporting_installation i ON i.id=d.installation_id
+     WHERE i.enabled=1 AND i.feature_activity=1 AND d.day>=?
+     GROUP BY feature ORDER BY feature`,
+    args: [Math.max(day, firstReportingDay(now, configuredAggregateRetention()))],
+  })
+  const models = await db.execute({
+    sql: `WITH recent AS (
+        SELECT e.*,i.account_id,i.feature_activity FROM ai_reporting_event e
+          JOIN ai_reporting_installation i ON i.id=e.installation_id
+         WHERE i.enabled=1 AND e.received_at>=?2
+      ), snapshots AS (
+        SELECT snapshots.*,i.account_id FROM ai_reporting_inventory snapshots
+        JOIN ai_reporting_installation i ON i.id=snapshots.installation_id
+        WHERE i.enabled=1 AND snapshots.received_at>=?2 AND snapshots.hour>=?3
+      ), legacy_inventory AS (
+        SELECT installation_id,model_id, account_id, kind, ROW_NUMBER() OVER
+         (PARTITION BY installation_id,model_id ORDER BY hour DESC,received_at DESC,rowid DESC) AS position
+        FROM (SELECT r.*,e.rowid FROM recent r JOIN ai_reporting_event e
+                    ON e.installation_id=r.installation_id AND e.id=r.id)
+        WHERE kind IN ('installed','removed')
+          AND installation_id NOT IN (SELECT installation_id FROM snapshots)
+      ), inventory AS (
+        SELECT snapshots.installation_id,snapshots.account_id,json_extract(release.value,'$.modelId') AS model_id
+          FROM snapshots JOIN json_each(snapshots.releases) release
+        UNION SELECT installation_id, account_id, model_id FROM legacy_inventory WHERE position=1 AND kind='installed'
+      ), participation AS (
+        SELECT recent.*,model.value AS used_model
+        FROM recent JOIN json_each(COALESCE(recent.used_models,json_array(recent.model_id))) model
+        WHERE recent.feature_activity=1 AND recent.executed=1 AND recent.hour>=?1
+      ), usage AS (
+        SELECT used_model AS model_id,COUNT(*) AS jobs,COUNT(DISTINCT account_id) AS accounts,
+          COUNT(CASE WHEN outcome='completed' THEN 1 END) AS completed
+        FROM participation GROUP BY used_model
+      ), timing AS (
+        SELECT model_id,duration_ms,
+          ROW_NUMBER() OVER (PARTITION BY model_id ORDER BY duration_ms) AS position,
+          COUNT(*) OVER (PARTITION BY model_id) AS samples
+        FROM recent WHERE feature_activity=1 AND executed=1 AND hour>=?1 AND duration_ms IS NOT NULL
+          AND (used_models IS NULL OR json_array_length(used_models)=1)
+      ), latency AS (
+        SELECT model_id,MAX(samples) AS samples,
+          MAX(CASE WHEN samples>=5 AND position=(50*samples+99)/100 THEN duration_ms END) AS p50,
+          MAX(CASE WHEN samples>=5 AND position=(95*samples+99)/100 THEN duration_ms END) AS p95
+        FROM timing GROUP BY model_id
+      ), known AS (
+        SELECT DISTINCT model_id FROM recent WHERE kind NOT IN ('job_requested','review_counts') AND execution_kind IS NULL
+        UNION SELECT used_model AS model_id FROM participation
+        UNION SELECT model_id FROM inventory
+      )
+      SELECT known.model_id,
+        (SELECT COUNT(*) FROM inventory WHERE model_id=known.model_id) AS installations,
+        (SELECT COUNT(DISTINCT account_id) FROM inventory WHERE model_id=known.model_id) AS installed_accounts,
+        (SELECT COUNT(*) FROM recent WHERE kind='test_passed' AND hour>=?1 AND model_id=known.model_id) AS passed,
+        (SELECT COUNT(*) FROM recent WHERE kind='test_failed' AND hour>=?1 AND model_id=known.model_id) AS failed,
+        (SELECT COUNT(*) FROM recent WHERE kind='resource_wait' AND hour>=?1 AND model_id=known.model_id) AS deferred,
+        COALESCE(usage.jobs,0) AS jobs,COALESCE(usage.accounts,0) AS accounts,COALESCE(usage.completed,0) AS completed,
+        COALESCE(latency.samples,0) AS samples, latency.p50, latency.p95
+      FROM known LEFT JOIN usage ON usage.model_id=known.model_id
+                 LEFT JOIN latency ON latency.model_id=known.model_id
+      ORDER BY known.model_id`,
+    args: [boundary, now - reportingRetention, Math.floor((now - reportingRetention) / HOUR)],
+  })
+  const releases = await db.execute({
+    sql: `SELECT json_extract(release.value,'$.modelId') AS model_id,
+          json_extract(release.value,'$.releaseSha256') AS sha256,
+          COUNT(*) AS installations, COUNT(DISTINCT i.account_id) AS accounts
+       FROM ai_reporting_inventory s JOIN ai_reporting_installation i ON i.id=s.installation_id
+       JOIN json_each(s.releases) release
+       WHERE i.enabled=1 AND s.received_at>=? AND s.hour>=?
+       GROUP BY model_id,sha256 ORDER BY model_id,sha256`,
+    args: [now - reportingRetention, Math.floor((now - reportingRetention) / HOUR)],
+  })
+  const coverage = (
+    await db.execute({
+      sql: `SELECT
+      (SELECT COUNT(*) FROM customer_account) AS accounts,
+      (SELECT COUNT(DISTINCT account_id) FROM ai_reporting_installation WHERE enabled=1) AS enabled,
+      (SELECT COUNT(DISTINCT i.account_id) FROM ai_reporting_installation i WHERE i.enabled=1 AND (
+        EXISTS (SELECT 1 FROM ai_reporting_event e WHERE e.installation_id=i.id AND e.received_at>=?1)
+        OR EXISTS (SELECT 1 FROM ai_reporting_model_attempt a WHERE a.installation_id=i.id AND a.received_at>=?1)
+        OR EXISTS (SELECT 1 FROM ai_reporting_inventory s WHERE s.installation_id=i.id AND s.received_at>=?1))) AS reported,
+      (SELECT COUNT(DISTINCT i.account_id) FROM ai_reporting_installation i JOIN ai_reporting_inventory s
+        ON s.installation_id=i.id WHERE i.enabled=1 AND s.ai_enabled=1 AND s.received_at>=?1) AS ai_enabled,
+      (SELECT COUNT(DISTINCT i.account_id) FROM ai_reporting_installation i JOIN ai_reporting_event e
+        ON e.installation_id=i.id WHERE i.enabled=1 AND i.feature_activity=1 AND e.executed=1 AND e.hour>=?2 AND e.received_at>=?1) AS active`,
+      args: [now - reportingRetention, boundary],
+    })
+  ).rows[0]
+  const health = await db.execute({
+    sql: `WITH recent AS (
+          SELECT e.kind,e.hour,e.received_at FROM ai_reporting_event e
+          JOIN ai_reporting_installation i ON i.id=e.installation_id
+          WHERE i.enabled=1 AND e.hour>=?1 AND e.received_at>=?2
+          ), receipt AS (
+            SELECT hour,received_at FROM recent
+            UNION ALL SELECT a.hour,a.received_at FROM ai_reporting_model_attempt a
+              JOIN ai_reporting_installation i ON i.id=a.installation_id
+              WHERE i.enabled=1 AND i.feature_activity=1 AND a.hour>=?1 AND a.received_at>=?2
+            UNION ALL SELECT s.hour,s.received_at FROM ai_reporting_inventory s
+              JOIN ai_reporting_installation i ON i.id=s.installation_id
+              WHERE i.enabled=1 AND s.hour>=?1 AND s.received_at>=?2
+          )
+          SELECT kind AS signal,COUNT(*) AS count FROM recent
+          WHERE kind IN (SELECT value FROM json_each(?3)) GROUP BY kind
+          UNION ALL SELECT 'received_delayed',COUNT(*) FROM receipt WHERE received_at-hour*3600000>=7200000
+          UNION ALL SELECT 'rejected_current_hour',COALESCE(SUM(rejected_events),0)
+            FROM ai_reporting_installation WHERE enabled=1 AND ingest_hour=?4`,
+    args: [
+      boundary,
+      now - reportingRetention,
+      JSON.stringify(['installed', 'test_failed', 'resource_wait', ...transferSignals]),
+      Math.floor(now / HOUR),
+    ],
+  })
+  return {
+    days,
+    refreshedAt: now,
+    health: health.rows.map((row) => ({ signal: String(row.signal), count: Number(row.count) })),
+    healthAlerts: await readAiHealthAlerts(db, boundary),
+    releases: releases.rows.map((row) => ({
+      model: String(row.model_id),
+      sha256: String(row.sha256),
+      installations: Number(row.installations),
+      accounts: Number(row.accounts),
+    })),
+    attempts: await readAttemptMetrics(db, boundary, now - reportingRetention),
+    coverage: {
+      accounts: Number(coverage?.accounts ?? 0),
+      enabled: Number(coverage?.enabled ?? 0),
+      reported: Number(coverage?.reported ?? 0),
+      active: Number(coverage?.active ?? 0),
+      aiEnabled: Number(coverage?.ai_enabled ?? 0),
+    },
+    models: models.rows.map((row) => ({
+      model: String(row.model_id),
+      installations: Number(row.installations),
+      installedAccounts: Number(row.installed_accounts),
+      passed: Number(row.passed),
+      failed: Number(row.failed),
+      deferred: Number(row.deferred),
+      jobs: Number(row.jobs),
+      accounts: Number(row.accounts),
+      completed: Number(row.completed),
+      samples: Number(row.samples),
+      p50: row.p50 === null ? null : Number(row.p50),
+      p95: row.p95 === null ? null : Number(row.p95),
+    })),
+    features: report.rows.map((row) => ({
+      feature: String(row.feature),
+      requested: Number(row.requested),
+      terminal: Number(row.terminal),
+      executed: Number(row.executed),
+      fallback: Number(row.fallback),
+      deterministic: Number(row.deterministic),
+      cached: Number(row.cached),
+      reviewAccepted: Number(row.review_accepted),
+      reviewEdited: Number(row.review_edited),
+      reviewRejected: Number(row.review_rejected),
+      activeAccounts: Number(row.active_accounts),
+      completed: Number(row.completed),
+      partial: Number(row.partial),
+      cancelled: Number(row.cancelled),
+      deferred: Number(row.deferred),
+      failed: Number(row.failed),
+    })),
+  }
+}
+
+export function aiReportingFilters(query: Record<string, unknown>) {
+  const select = (value: unknown, allowed: (value: string) => boolean) => {
+    if (value === undefined || value === '') return null
+    if (typeof value !== 'string' || !allowed(value)) applicationFailure(422)
+    return value
+  }
+  return {
+    accountId: select(query.account, (value) => /^[A-Za-z0-9_-]{1,72}$/.test(value)),
+    feature: select(query.feature, (value) => features.has(value) || reviewFeatures.has(value)),
+    model: select(query.model, (value) =>
+      Object.values(modelsByTier).some((model) => model === value),
+    ),
+    release: select(query.release, (value) => digest.test(value)),
+    platform: select(query.platform, (value) => platforms.has(value)),
+    state: select(query.state, (value) => ['enabled', 'disabled', 'never'].includes(value)),
+  }
+}
+
+export async function readAiReports(
+  db: Client,
+  actor: string,
+  page = 1,
+  days = 30,
+  filters = aiReportingFilters({}),
+) {
+  const now = Date.now()
+  await db.execute({
+    sql: `INSERT INTO audit_event (id, actor_user_id, event_type, subject_type, subject_id, event_detail, created_at)
+    VALUES (?, ?, 'ai_reporting.read', 'ai_reporting', 'installations', '{}', ?)`,
+    args: [randomUUID(), actor, now],
+  })
+  const rows = await db.execute({
+    sql: `SELECT i.id, i.account_id, i.enabled, u.name AS advocate, a.name AS account,
+    NULLIF(MAX(COALESCE(MAX(e.received_at),0),COALESCE(s.received_at,0),COALESCE((
+      SELECT MAX(recent.received_at) FROM ai_reporting_model_attempt recent
+        WHERE recent.installation_id=i.id AND recent.received_at >= ?1),0)),0) AS last_report,
+    (SELECT latest.kind FROM ai_reporting_event latest WHERE latest.installation_id = i.id
+      AND latest.kind IN ('installed', 'removed') AND latest.received_at >= ?1 ORDER BY latest.hour DESC, latest.received_at DESC, latest.rowid DESC LIMIT 1) AS setup,
+    (SELECT latest.kind FROM ai_reporting_event latest WHERE latest.installation_id = i.id
+      AND latest.kind IN ('test_passed', 'test_failed', 'resource_wait') AND latest.received_at >= ?1 ORDER BY latest.hour DESC, latest.received_at DESC, latest.rowid DESC LIMIT 1) AS diagnostic
+    FROM ai_reporting_installation i JOIN user u ON i.user_id = u.id JOIN customer_account a ON i.account_id = a.id
+    LEFT JOIN ai_reporting_event e ON e.installation_id = i.id AND e.received_at >= ?1
+    LEFT JOIN ai_reporting_inventory s ON s.installation_id=i.id AND s.received_at >= ?1
+    WHERE (?3 IS NULL OR i.account_id=?3)
+      AND (?4 IS NULL OR s.platform=?4)
+      AND (?5 IS NULL OR EXISTS (SELECT 1 FROM ai_reporting_event f
+        WHERE f.installation_id=i.id AND f.feature=?5 AND f.received_at>=?1 AND f.hour>=?8))
+      AND (?6 IS NULL OR EXISTS (SELECT 1 FROM json_each(s.releases) r WHERE json_extract(r.value,'$.modelId')=?6)
+        OR EXISTS (SELECT 1 FROM ai_reporting_model_attempt m WHERE m.installation_id=i.id AND m.model_id=?6 AND m.hour>=?8 AND m.received_at>=?1)
+        OR EXISTS (SELECT 1 FROM ai_reporting_event m WHERE m.installation_id=i.id AND m.model_id=?6
+          AND m.kind IN ('installed','removed') AND m.received_at>=?1))
+      AND (?7 IS NULL OR EXISTS (SELECT 1 FROM json_each(s.releases) r WHERE json_extract(r.value,'$.releaseSha256')=?7)
+        OR EXISTS (SELECT 1 FROM ai_reporting_model_attempt m WHERE m.installation_id=i.id AND m.release_sha256=?7 AND m.hour>=?8 AND m.received_at>=?1))
+    GROUP BY i.id HAVING (i.enabled = 1 OR last_report IS NOT NULL)
+      AND (?9 IS NULL OR (?9='enabled' AND i.enabled=1)
+           OR (?9='disabled' AND i.enabled=0) OR (?9='never' AND i.enabled=1 AND last_report IS NULL))
+    ORDER BY last_report DESC, i.id LIMIT 100 OFFSET ?2`,
+    args: [
+      now - reportingRetention,
+      (page - 1) * 100,
+      filters.accountId,
+      filters.platform,
+      filters.feature,
+      filters.model,
+      filters.release,
+      firstReportingDay(now, days) * 24,
+      filters.state,
+    ],
+  })
+  return rows.rows.map((row) => ({
+    id: String(row.id),
+    accountId: String(row.account_id),
+    enabled: row.enabled === 1,
+    advocate: String(row.advocate),
+    account: String(row.account),
+    lastReport: row.last_report === null ? null : Number(row.last_report),
+    setup: row.setup === null ? null : String(row.setup),
+    diagnostic: row.diagnostic === null ? null : String(row.diagnostic),
+  }))
+}
+
+export async function readAiInstallation(db: Client, actor: string, id: string, days: number) {
+  if (!uuid.test(id)) applicationFailure(404)
+  const now = Date.now()
+  const cutoff = now - reportingRetention
+  const installation = (
+    await db.execute({
+      sql: `SELECT i.enabled,u.name AS advocate,a.name AS account
+          FROM ai_reporting_installation i JOIN user u ON u.id=i.user_id
+          JOIN customer_account a ON a.id=i.account_id
+          WHERE i.id=?1 AND (i.enabled=1
+            OR EXISTS (SELECT 1 FROM ai_reporting_event e WHERE e.installation_id=i.id AND e.received_at>=?2)
+            OR EXISTS (SELECT 1 FROM ai_reporting_inventory s WHERE s.installation_id=i.id AND s.received_at>=?2)
+            OR EXISTS (SELECT 1 FROM ai_reporting_model_attempt m WHERE m.installation_id=i.id AND m.received_at>=?2))`,
+      args: [id, cutoff],
+    })
+  ).rows[0]
+  if (!installation) applicationFailure(404)
+  await db.execute({
+    sql: `INSERT INTO audit_event
+          (id,actor_user_id,event_type,subject_type,subject_id,event_detail,created_at)
+         VALUES (?,?,'ai_reporting.read','ai_reporting_installation',?,'{}',?)`,
+    args: [randomUUID(), actor, id, now],
+  })
+  const rows = await db.execute({
+    sql: `SELECT (hour/24)*24 AS day,model_id,feature,kind,outcome,execution_kind,COUNT(*) AS count,
+           SUM(review_accepted) AS review_accepted, SUM(review_edited) AS review_edited, SUM(review_rejected) AS review_rejected
+          FROM ai_reporting_event WHERE installation_id=? AND hour>=? AND received_at>=?
+          GROUP BY day,model_id,feature,kind,outcome,execution_kind ORDER BY day DESC LIMIT 500`,
+    args: [id, Math.floor((now - days * 24 * HOUR) / HOUR), cutoff],
+  })
+  const snapshot = (
+    await db.execute({
+      sql: 'SELECT hour,received_at,ai_enabled,platform,releases FROM ai_reporting_inventory WHERE installation_id=? AND received_at>=? AND hour>=?',
+      args: [id, cutoff, Math.floor(cutoff / HOUR)],
+    })
+  ).rows[0]
+  return {
+    advocate: String(installation.advocate),
+    account: String(installation.account),
+    enabled: installation.enabled === 1,
+    inventory: snapshot
+      ? {
+          reportedAt: Number(snapshot.hour) * HOUR,
+          receivedAt: Number(snapshot.received_at),
+          aiEnabled: snapshot.ai_enabled === 1,
+          platform: String(snapshot.platform),
+          releases: JSON.parse(String(snapshot.releases)) as {
+            modelId: string
+            releaseSha256: string
+          }[],
+        }
+      : null,
+    attempts: await readAttemptMetrics(db, Math.floor((now - days * 24 * HOUR) / HOUR), cutoff, id),
+    activity: rows.rows.map((row) => ({
+      day: Number(row.day) * HOUR,
+      model: String(row.model_id),
+      feature: row.feature === null ? null : String(row.feature),
+      kind: String(row.kind),
+      outcome: row.outcome === null ? null : String(row.outcome),
+      executionKind: row.execution_kind === null ? null : String(row.execution_kind),
+      review:
+        row.kind === 'review_counts'
+          ? {
+              accepted: Number(row.review_accepted),
+              edited: Number(row.review_edited),
+              rejected: Number(row.review_rejected),
+            }
+          : null,
+      count: Number(row.count),
+    })),
+  }
+}

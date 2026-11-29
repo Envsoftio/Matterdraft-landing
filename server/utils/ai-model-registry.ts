@@ -1,0 +1,204 @@
+import { randomUUID } from 'node:crypto'
+import type { Client, Row } from '@libsql/client'
+import { builtInAiModels, type BuiltInModelTier } from './ai-models.ts'
+import { applicationFailure } from './application-error.ts'
+
+interface ModelArtifact {
+  url: string
+  revision: string
+  bytes: number
+  sha256: string
+  license: string
+}
+
+export interface AdminAiModel {
+  id: string
+  name: string
+  mode: string
+  tier: BuiltInModelTier | null
+  artifact: ModelArtifact
+  publishedArtifact?: ModelArtifact
+  minimumRamGiB: number | null
+  hostBudgetGiB: number | null
+  downloads: boolean | null
+  version: number
+}
+
+function builtInArtifact(model: (typeof builtInAiModels)[number]['model']): ModelArtifact {
+  return {
+    url: `${model.source}/resolve/${model.revision}/${model.filename}`,
+    revision: model.revision,
+    bytes: model.bytes,
+    sha256: model.sha256,
+    license: model.license,
+  }
+}
+
+function storedArtifact(record: Row): ModelArtifact {
+  return {
+    url: String(record.artifact_url),
+    revision: String(record.artifact_revision),
+    bytes: Number(record.artifact_bytes),
+    sha256: String(record.artifact_sha256),
+    license: String(record.artifact_license),
+  }
+}
+
+export async function listAiModels(db: Client): Promise<AdminAiModel[]> {
+  const [metadata, availability] = await db.batch(
+    [
+      'SELECT * FROM ai_model ORDER BY name, id',
+      'SELECT model_id, enabled FROM ai_model_availability',
+    ],
+    'read',
+  )
+  if (!metadata || !availability) throw new Error('Incomplete model registry query')
+  const records = new Map(metadata.rows.map((row) => [String(row.id), row]))
+  const downloads = new Map(
+    availability.rows.map((row) => [String(row.model_id), row.enabled === 1]),
+  )
+  const models: AdminAiModel[] = builtInAiModels.map(({ tier, label, model }) => {
+    const record = records.get(model.id)
+    records.delete(model.id)
+    const published = builtInArtifact(model)
+    const draft = record?.artifact_url ? storedArtifact(record) : undefined
+    return {
+      id: model.id,
+      name: String(record?.name ?? model.name),
+      mode: String(record?.mode ?? label),
+      tier,
+      artifact: draft ?? published,
+      publishedArtifact: draft ? published : undefined,
+      minimumRamGiB: model.minimumRamGiB,
+      hostBudgetGiB: model.hostBudgetGiB,
+      downloads: downloads.get(model.id) ?? null,
+      version: Number(record?.revision ?? 0),
+    }
+  })
+  for (const [id, record] of records) {
+    models.push({
+      id,
+      name: String(record.name),
+      mode: String(record.mode),
+      tier: null,
+      artifact: storedArtifact(record),
+      minimumRamGiB: null,
+      hostBudgetGiB: null,
+      downloads: downloads.get(id) ?? null,
+      version: Number(record.revision),
+    })
+  }
+  return models
+}
+
+function field(value: unknown, max: number) {
+  if (typeof value !== 'string') applicationFailure(422)
+  const text = value.trim()
+  if (!text || text.length > max || /[\p{Cc}\p{Cf}]/u.test(text)) applicationFailure(422)
+  return text
+}
+
+function artifactFields(value: unknown): ModelArtifact {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) applicationFailure(422)
+  const { url, revision, bytes, sha256, license } = value as Record<string, unknown>
+  const source = URL.parse(field(url, 500))
+  if (
+    !source ||
+    source.protocol !== 'https:' ||
+    source.username ||
+    source.password ||
+    source.search ||
+    source.hash ||
+    !source.pathname.endsWith('.gguf') ||
+    typeof bytes !== 'number' ||
+    !Number.isSafeInteger(bytes) ||
+    bytes <= 0
+  )
+    applicationFailure(422)
+  const checksum = field(sha256, 64).toLowerCase()
+  if (!/^[0-9a-f]{64}$/.test(checksum)) applicationFailure(422)
+  return {
+    url: source.href,
+    revision: field(revision, 100),
+    bytes,
+    sha256: checksum,
+    license: field(license, 80),
+  }
+}
+
+export async function changeAiModel(db: Client, actor: string, input: Record<string, unknown>) {
+  const id = field(input.id, 80)
+  if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(id)) applicationFailure(422)
+  const builtIn = builtInAiModels.find(({ model }) => model.id === id)?.model
+  const action = input.action
+  if (action !== 'create' && action !== 'edit' && action !== 'downloads') applicationFailure(422)
+  if (action === 'downloads' && typeof input.enabled !== 'boolean') applicationFailure(422)
+  const now = Date.now()
+  const tx = await db.transaction('write')
+  try {
+    const existing = (await tx.execute({ sql: 'SELECT * FROM ai_model WHERE id = ?', args: [id] }))
+      .rows[0]
+    if (action === 'create' ? builtIn || existing : !builtIn && !existing) {
+      applicationFailure(action === 'create' ? 409 : 404)
+    }
+    let event: string
+    if (action === 'downloads') {
+      const enabled = Number(input.enabled)
+      const result = await tx.execute({
+        sql: `INSERT INTO ai_model_availability (model_id, enabled, updated_at, updated_by_user_id)
+          VALUES (?, ?, ?, ?) ON CONFLICT(model_id) DO UPDATE SET enabled = excluded.enabled,
+          updated_at = excluded.updated_at, updated_by_user_id = excluded.updated_by_user_id
+          WHERE ai_model_availability.enabled <> excluded.enabled`,
+        args: [id, enabled, now, actor],
+      })
+      if (!result.rowsAffected) {
+        await tx.commit()
+        return { id }
+      }
+      event = enabled ? 'ai_model.enable_downloads' : 'ai_model.disable_downloads'
+    } else {
+      const version = Number(existing?.revision ?? 0)
+      if (action === 'edit' && input.version !== version) applicationFailure(409)
+      const name = field(input.name, 80)
+      const mode = field(input.mode, 40)
+      let artifact = existing?.artifact_url ? storedArtifact(existing) : null
+      if (!builtIn || Object.hasOwn(input, 'artifact')) artifact = artifactFields(input.artifact)
+      if (
+        artifact &&
+        builtIn &&
+        JSON.stringify(artifact) === JSON.stringify(builtInArtifact(builtIn))
+      )
+        artifact = null
+      await tx.execute({
+        sql: `INSERT INTO ai_model (id, name, mode, artifact_url, artifact_revision, artifact_bytes,
+          artifact_sha256, artifact_license, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET name = excluded.name, mode = excluded.mode,
+          artifact_url = excluded.artifact_url, artifact_revision = excluded.artifact_revision,
+          artifact_bytes = excluded.artifact_bytes, artifact_sha256 = excluded.artifact_sha256,
+          artifact_license = excluded.artifact_license, revision = excluded.revision`,
+        args: [
+          id,
+          name,
+          mode,
+          artifact?.url ?? null,
+          artifact?.revision ?? null,
+          artifact?.bytes ?? null,
+          artifact?.sha256 ?? null,
+          artifact?.license ?? null,
+          version + 1,
+        ],
+      })
+      event = action === 'create' ? 'ai_model.create' : 'ai_model.edit'
+    }
+    await tx.execute({
+      sql: `INSERT INTO audit_event (id, actor_user_id, event_type, subject_type, subject_id, event_detail, created_at)
+        VALUES (?, ?, ?, 'ai_model', ?, '{}', ?)`,
+      args: [randomUUID(), actor, event, id, now],
+    })
+    await tx.commit()
+    return { id }
+  } catch (error) {
+    await tx.rollback()
+    throw error
+  }
+}

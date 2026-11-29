@@ -1,0 +1,1 @@
+ALTER TABLE `ai_model_release` ADD `first_published_at` integer;

@@ -1,0 +1,54 @@
+import type { Client } from '@libsql/client'
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+export const reportingRetention = 90 * DAY
+
+export function firstReportingDay(now: number, days: number) {
+  return Math.floor(now / DAY) - days + 1
+}
+
+export function reportingRetentionWrites(now: number, aggregateDays: number) {
+  const cutoff = now - reportingRetention
+  const earliestHour = Math.floor(cutoff / HOUR)
+  return [
+    {
+      sql: 'DELETE FROM ai_reporting_event WHERE received_at < ? OR hour < ?',
+      args: [cutoff, earliestHour],
+    },
+    {
+      sql: 'DELETE FROM ai_reporting_model_attempt WHERE received_at < ? OR hour < ?',
+      args: [cutoff, earliestHour],
+    },
+    {
+      sql: 'DELETE FROM ai_reporting_inventory WHERE received_at < ? OR hour < ?',
+      args: [cutoff, earliestHour],
+    },
+    {
+      sql: 'DELETE FROM ai_reporting_daily_usage WHERE day < ?',
+      args: [firstReportingDay(now, aggregateDays)],
+    },
+  ]
+}
+
+export function configuredAggregateRetention() {
+  const configured = Number(process.env.MATTERDRAFT_AI_AGGREGATE_RETENTION_DAYS)
+  return Number.isInteger(configured) && configured >= 1 && configured <= 365 ? configured : 90
+}
+
+export async function expireAiReports(
+  db: Client,
+  now = Date.now(),
+  aggregateDays = configuredAggregateRetention(),
+) {
+  await db.batch(
+    [
+      ...reportingRetentionWrites(now, aggregateDays),
+      {
+        sql: 'DELETE FROM ai_health_alert WHERE hour < ?',
+        args: [Math.floor((now - reportingRetention) / HOUR)],
+      },
+    ],
+    'write',
+  )
+}

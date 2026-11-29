@@ -53,7 +53,8 @@ export default defineNuxtConfig({
     },
     pageTransition: { name: 'page', mode: 'out-in' },
   },
-  features: { inlineStyles: false },
+  // Component traces in the browser can contain private session route parameters.
+  features: { inlineStyles: false, devLogs: false },
   experimental: { payloadExtraction: true },
   prerender: {
     crawlLinks: false,

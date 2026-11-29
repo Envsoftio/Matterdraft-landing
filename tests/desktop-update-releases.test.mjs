@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { openReleaseAsset } from '../server/utils/desktop-releases.ts'
+import {
+  getDesktopUpdateAsset,
+  getDesktopUpdateManifest,
+} from '../server/utils/desktop-update-releases.ts'
+
+const upstream = 'https://api.github.com/repos/Envsoftio/advocate_app'
+const cdn = 'https://release-assets.githubusercontent.com/synthetic?token=short-lived'
+const portal = 'https://matterdraft.legal'
+const packages = {
+  'darwin-aarch64': 'macOS-arm64.app.tar.gz',
+  'darwin-x86_64': 'macOS-x64.app.tar.gz',
+  'windows-x86_64': 'Windows-x64.exe',
+  'linux-x86_64': 'Linux-x64.AppImage',
+}
+
+function release(tag) {
+  const version = tag.slice(1).split('-')[0]
+  return {
+    tag_name: tag,
+    draft: false,
+    prerelease: false,
+    assets: [
+      { id: 1, size: 50, name: 'latest.json' },
+      ...Object.values(packages).map((suffix, i) => ({
+        id: i + 2,
+        size: 50,
+        name: `MatterDraft-Studio-${version}-${suffix}`,
+      })),
+    ],
+  }
+}
+
+test('private manifest keeps exact release signatures and delivers through authenticated portal routes', async (t) => {
+  process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN)
+  for (const [channel, tag] of [
+    ['stable', 'v1.2.3'],
+    ['unsigned', 'v1.2.3-unsigned.55'],
+  ]) {
+    await t.test(channel, async (t) => {
+      const githubRelease = release(tag)
+      const version = tag.slice(1)
+      const manifest = {
+        version,
+        platforms: Object.fromEntries(
+          Object.keys(packages).map((platform) => [
+            platform,
+            { url: 'https://github.com/private', signature: `signature-${platform}` },
+          ]),
+        ),
+      }
+      const request = t.mock.method(globalThis, 'fetch', async (url, options) => {
+        if (url === cdn) {
+          assert.equal(new Headers(options.headers).has('authorization'), false)
+          return Response.json(manifest)
+        }
+        assert.ok(url.startsWith(upstream))
+        assert.equal(options.headers.Authorization, 'Bearer fixture-token')
+        assert.equal(options.redirect, 'manual')
+        if (url.includes('/contents/')) {
+          return Response.json({
+            encoding: 'base64',
+            content: Buffer.from(JSON.stringify({ version })).toString('base64'),
+          })
+        }
+        if (url.endsWith('/releases/latest') || url.endsWith('/releases/tags/' + tag))
+          return Response.json(githubRelease)
+        assert.equal(options.headers.Accept, 'application/octet-stream')
+        if (url.endsWith('/releases/assets/1')) return Response.redirect(cdn)
+        if (url.endsWith('/releases/assets/2')) return new Response('installer bytes')
+        assert.fail('Unexpected GitHub API request')
+      })
+      const result = await getDesktopUpdateManifest(channel, portal)
+      assert.equal(result.version, version)
+      for (const platform of Object.keys(packages)) {
+        assert.deepEqual(result.platforms[platform], {
+          signature: `signature-${platform}`,
+          url: `${portal}/api/desktop/updates/${channel}/${tag}/${platform}`,
+        })
+      }
+      assert.equal(
+        request.mock.calls.some(({ arguments: [url] }) => url.includes('/contents/')),
+        channel === 'unsigned',
+      )
+      const asset = await getDesktopUpdateAsset(channel, tag, 'darwin-aarch64')
+      const download = await openReleaseAsset(asset)
+      assert.equal(await download.response.text(), 'installer bytes')
+      await assert.rejects(getDesktopUpdateAsset(channel, '../main', 'darwin-aarch64'))
+    })
+  }
+})
+
+test('release assets reject untrusted redirects and require a server credential', async (t) => {
+  const asset = { id: 2, name: 'MatterDraft-Studio-1.2.3-macOS-arm64.dmg', size: 80 }
+  delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN
+  const request = t.mock.method(globalThis, 'fetch', async () =>
+    Response.redirect('https://release-assets.githubusercontent.com.evil.example/asset'),
+  )
+  await assert.rejects(openReleaseAsset(asset), { code: 'DEPENDENCY_UNAVAILABLE' })
+  assert.equal(request.mock.callCount(), 0)
+  process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN)
+  await assert.rejects(openReleaseAsset(asset), { code: 'DEPENDENCY_UNAVAILABLE' })
+  assert.equal(request.mock.callCount(), 1)
+})
+
+test('a missing feed reports no update only when the server can read the repository', async (t) => {
+  process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN)
+  let canRead = true
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    canRead && url === upstream + '/releases?per_page=1'
+      ? Response.json([])
+      : new Response(null, { status: 404 }),
+  )
+  assert.equal(await getDesktopUpdateManifest('stable', portal), null)
+  canRead = false
+  await assert.rejects(getDesktopUpdateManifest('stable', portal), {
+    code: 'DEPENDENCY_UNAVAILABLE',
+  })
+})
