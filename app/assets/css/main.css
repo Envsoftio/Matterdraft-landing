@@ -1,16 +1,16 @@
 @import 'tailwindcss';
-@import './studio-theme.css';
-@import './studio-landing.css';
+@import './casepacket-theme.css';
+@import './casepacket-landing.css';
 @theme inline {
-  --color-studio-muted: var(--body-text);
-  --color-studio-heading: var(--heading);
-  --color-studio-accent: var(--accent);
-  --color-studio-surface: var(--surface);
-  --color-studio-canvas: var(--canvas);
-  --color-studio-tint: var(--tint);
-  --color-studio-chip: var(--chip);
-  --color-studio-rule: var(--rule-soft);
-  --color-studio-danger: var(--danger);
+    --color-casepacket-muted: var(--body-text);
+    --color-casepacket-heading: var(--heading);
+    --color-casepacket-accent: var(--accent);
+    --color-casepacket-surface: var(--surface);
+    --color-casepacket-canvas: var(--canvas);
+    --color-casepacket-tint: var(--tint);
+    --color-casepacket-chip: var(--chip);
+    --color-casepacket-rule: var(--rule-soft);
+    --color-casepacket-danger: var(--danger);
 }
 @theme {
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
@@ -85,14 +85,15 @@ select {
   input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden']),
   textarea,
   select,
-  .studio-select
+  .casepacket-select
 ):focus {
   border-color: var(--accent);
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   box-shadow: none;
 }
-:is(input, textarea, .studio-select)[aria-invalid='true']:focus {
+
+:is(input, textarea, .casepacket-select)[aria-invalid='true']:focus {
   border-color: var(--danger);
   outline-color: var(--danger);
 }

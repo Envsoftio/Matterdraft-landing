@@ -15,7 +15,7 @@ const steps = [
   {
     title: 'Build the bundle',
     description:
-      'MatterDraft calculates the page numbers, index links and bookmarks from the papers you put in order.',
+      'CasePacket calculates the page numbers, index links and bookmarks from the papers you put in order.',
     link: 'Try changing the sample bundle',
     href: '#automation',
     stages: [
@@ -41,7 +41,7 @@ const steps = [
 ]
 </script>
 <template>
-  <section id="workflow" class="studio-section alt" aria-labelledby="workflow-title">
+  <section id="workflow" class="casepacket-section alt" aria-labelledby="workflow-title">
     <div class="frame">
       <header class="section-heading stack">
         <h2 id="workflow-title">How you build a court bundle</h2>

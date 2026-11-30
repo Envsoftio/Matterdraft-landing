@@ -20,10 +20,7 @@ definePageMeta({
   layout: false,
   pageTransition: false,
 })
-usePrivatePageSeo(
-  'Download and install',
-  'Download MatterDraft Studio and follow the installation guide.',
-)
+usePrivatePageSeo('Download and install', 'Download CasePacket and follow the installation guide.')
 
 const accountId = String(useRoute().params.accountId)
 const accountPath = `/a/${accountId}`
@@ -229,7 +226,7 @@ async function requestDownload() {
           >
             <header class="installation-dialog-heading">
               <div>
-                <DialogTitle class="heading-6">Install MatterDraft Studio</DialogTitle>
+                <DialogTitle class="heading-6">Install CasePacket</DialogTitle>
                 <DialogDescription class="body-6 customer-muted">
                   {{ desktopDownloadPlatforms[requestedInstaller.platform].label }}
                 </DialogDescription>

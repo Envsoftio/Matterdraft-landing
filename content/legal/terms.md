@@ -1,13 +1,16 @@
-# MatterDraft Studio — Terms and Conditions
+# CasePacket — Terms and Conditions
 
 **Effective date:** 19 November 2026\
 **Last updated:** 19 November 2026
 
-These Terms apply to matterdraft.legal, the MatterDraft account portal, and any MatterDraft Studio licence that refers to them. Envsoft Solutions LLP, based in India, operates MatterDraft Studio.
+These Terms apply to matterdraft.legal, the CasePacket account portal, and any CasePacket licence that refers to them.
+Envsoft Solutions LLP, based in India, operates CasePacket.
 
 ## Website and early access
 
-The website shows a preview of MatterDraft Studio for Windows and macOS. The interactive examples use fictional documents. You can register for early access when registration is open. Registration requires no payment details and does not create a paid order.
+The website shows a preview of CasePacket for Windows and macOS. The interactive examples use fictional documents. You
+can register for early access when registration is open. Registration requires no payment details and does not create a
+paid order.
 
 ## Accounts and licences
 
@@ -19,9 +22,14 @@ Do not share credentials outside your authorised users or resell or sublicense t
 
 ## Your documents and responsibilities
 
-Your source documents and outputs remain yours or belong to the relevant rights holder. MatterDraft Studio processes legal documents on your device. We do not receive or store your case files or generated bundles through the desktop document workflow.
+Your source documents and outputs remain yours or belong to the relevant rights holder. CasePacket processes legal
+documents on your device. We do not receive or store your case files or generated bundles through the desktop document
+workflow.
 
-Make sure you are authorised to work with each document. Review recognised text, page order, numbering, indexes, redactions and final exports before use or filing. MatterDraft provides document tools. You remain responsible for legal advice, professional duties, and meeting court requirements. Keep a backup of important files. See our [Privacy Policy](/privacy) for how we handle account and support information.
+Make sure you are authorised to work with each document. Review recognised text, page order, numbering, indexes,
+redactions and final exports before use or filing. CasePacket provides document tools. You remain responsible for legal
+advice, professional duties, and meeting court requirements. Keep a backup of important files. See
+our [Privacy Policy](/privacy) for how we handle account and support information.
 
 ## Purchases, cancellations and refunds
 

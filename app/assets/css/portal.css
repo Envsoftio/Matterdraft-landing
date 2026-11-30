@@ -376,7 +376,8 @@
 .portal-auth-main input {
   background: var(--surface);
 }
-.portal-input.studio-select {
+
+.portal-input.casepacket-select {
   display: flex;
   text-transform: capitalize;
 }

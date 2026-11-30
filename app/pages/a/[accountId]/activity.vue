@@ -41,7 +41,7 @@ const eventLabels: Record<string, string> = {
         {{ parseApiError(error).text }}
         <button class="portal-link ml-2" :disabled="pending" @click="refresh()">Try again</button>
       </p>
-      <div v-else class="mt-8 divide-y divide-studio-rule border-y border-studio-rule">
+      <div v-else class="mt-8 divide-y divide-casepacket-rule border-y border-casepacket-rule">
         <div
           v-for="item in data?.events"
           :key="item.event_type + item.created_at"
@@ -50,13 +50,15 @@ const eventLabels: Record<string, string> = {
           <span class="font-semibold">{{
             eventLabels[item.event_type] || 'Organisation updated'
           }}</span><NuxtTime
-            class="text-studio-muted"
+            class="text-casepacket-muted"
             :datetime="item.created_at"
             date-style="short"
             time-style="medium"
           />
         </div>
-        <p v-if="!data?.events.length" class="py-5 text-sm text-studio-muted">No activity yet.</p>
+        <p v-if="!data?.events.length" class="py-5 text-sm text-casepacket-muted">
+          No activity yet.
+        </p>
       </div>
     </div>
   </NuxtLayout>

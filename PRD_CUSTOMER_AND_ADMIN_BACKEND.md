@@ -1,4 +1,4 @@
-# MatterDraft Studio — Account, subscription, licensing and support PRD
+# CasePacket — Account, subscription, licensing and support PRD
 
 **Updated:** 22 November 2026
 
@@ -42,12 +42,12 @@ After browser sign-in, open Home in the personal workspace when one exists. An a
 
 Home gives the advocate one next step based on their access:
 
-| State | Home |
-|---|---|
-| Eligible while portal trials are enabled | Offer **Start free trial** and explain that the seven days begin immediately. |
-| Trial active | Show when access ends, including the timezone, and tell the advocate to open MatterDraft Studio on their computer and sign in with the same account. |
-| Trial ended | Show that the trial ended and link billing users to available plans. |
-| Trial unavailable or access handled by the firm | Explain where to sign in on desktop. For firm members, identify the organisation administrator as the first contact for access. |
+| State                                           | Home                                                                                                                                         |
+|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| Eligible while portal trials are enabled        | Offer **Start free trial** and explain that the seven days begin immediately.                                                                |
+| Trial active                                    | Show when access ends, including the timezone, and tell the advocate to open CasePacket on their computer and sign in with the same account. |
+| Trial ended                                     | Show that the trial ended and link billing users to available plans.                                                                         |
+| Trial unavailable or access handled by the firm | Explain where to sign in on desktop. For firm members, identify the organisation administrator as the first contact for access.              |
 
 The desktop onboarding target starts new trials at first activation. When that ships, Home directs eligible advocates to the desktop activation flow and continues to show expiry for existing trials.
 
@@ -75,7 +75,7 @@ The desktop Licence screen links to its workspace in the portal. Display timesta
 
 - **Support:** create, list, read and reply to tickets. A customer sees only tickets they created, even when another user belongs to the same organisation. Show category, subject, conversation and status. Render customer text safely; do not accept documents or attachments in the first slice.
 
-### MatterDraft staff dashboard
+### CasePacket staff dashboard
 
 Extend the internal Overview and existing account detail screens. Access requires an active authorised staff role. The v1 commercial operations below belong to the super admin. Existing support-only or billing-only role names carry no implicit entitlement to these controls.
 

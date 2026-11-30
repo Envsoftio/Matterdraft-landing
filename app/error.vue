@@ -9,7 +9,7 @@ const reference = computed(() => {
   const id = data?.error?.requestId
   return typeof id === 'string' && /^req_[0-9a-f]{24}$/.test(id) ? id : ''
 })
-usePrivatePageSeo('Page unavailable', 'Return to MatterDraft Studio or try opening the page again.')
+usePrivatePageSeo('Page unavailable', 'Return to CasePacket or try opening the page again.')
 useResponseHeader('X-Robots-Tag').value = NO_INDEX
 const home = () => clearError({ redirect: accountArea ? '/portal' : '/' })
 </script>
@@ -32,12 +32,12 @@ const home = () => clearError({ redirect: accountArea ? '/portal' : '/' })
         {{
           accountArea
             ? 'Return to your accounts and try opening the page again.'
-            : 'Return to MatterDraft Studio and try again.'
+            : 'Return to CasePacket and try again.'
         }}
       </p>
       <p v-if="reference" class="mt-4 text-sm text-slate-600">Support reference: {{ reference }}</p>
       <button type="button" class="action primary mt-8" @click="home">
-        {{ accountArea ? 'Your accounts' : 'Back to MatterDraft' }}
+        {{ accountArea ? 'Your accounts' : 'Back to CasePacket' }}
       </button>
     </div>
   </main>

@@ -2,10 +2,11 @@ import { createPrivateKey, randomUUID, sign } from 'node:crypto'
 import type { Client } from '@libsql/client'
 import { applicationFailure } from './application-error.ts'
 import { licenceTrialsEnabled, trialDuration } from './licence-trials.ts'
+import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 
 function signingKey() {
-  const keyId = process.env.DESKTOP_TRIAL_SIGNING_KEY_ID
-  const pem = process.env.DESKTOP_TRIAL_SIGNING_KEY
+  const keyId = casePacketEnv('DESKTOP_TRIAL_SIGNING_KEY_ID')
+  const pem = casePacketEnv('DESKTOP_TRIAL_SIGNING_KEY')
   if (!keyId || !/^[A-Za-z0-9_-]{1,64}$/.test(keyId) || !pem) applicationFailure(503)
   try {
     const privateKey = createPrivateKey(pem)
@@ -16,11 +17,7 @@ function signingKey() {
   applicationFailure(503)
 }
 
-export async function activateDesktopTrial(
-  db: Client,
-  accountId: string,
-  userId: string,
-) {
+export async function activateDesktopTrial(db: Client, accountId: string, userId: string) {
   const key = signingKey()
   const tx = await db.transaction('write')
   try {

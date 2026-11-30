@@ -16,7 +16,7 @@ const packages = {
   'linux-x86_64': 'Linux-x64.AppImage',
 }
 
-function release(tag) {
+function release(tag, brand = 'CasePacket') {
   const version = tag.slice(1).split('-')[0]
   return {
     tag_name: tag,
@@ -27,21 +27,21 @@ function release(tag) {
       ...Object.values(packages).map((suffix, i) => ({
         id: i + 2,
         size: 50,
-        name: `MatterDraft-Studio-${version}-${suffix}`,
+        name: `${brand}-${version}-${suffix}`,
       })),
     ],
   }
 }
 
 test('private manifest keeps exact release signatures and delivers through authenticated portal routes', async (t) => {
-  process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = 'fixture-token'
-  t.after(() => delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN)
-  for (const [channel, tag] of [
-    ['stable', 'v1.2.3'],
-    ['unsigned', 'v1.2.3-unsigned.55'],
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
+  for (const [channel, tag, brand] of [
+    ['stable', 'v1.2.3', 'CasePacket'],
+    ['unsigned', 'v1.2.3-unsigned.55', 'MatterDraft-Studio'],
   ]) {
     await t.test(channel, async (t) => {
-      const githubRelease = release(tag)
+      const githubRelease = release(tag, brand)
       const version = tag.slice(1)
       const manifest = {
         version,
@@ -86,6 +86,7 @@ test('private manifest keeps exact release signatures and delivers through authe
         channel === 'unsigned',
       )
       const asset = await getDesktopUpdateAsset(channel, tag, 'darwin-aarch64')
+      assert.equal(asset.name, `${brand}-1.2.3-${packages['darwin-aarch64']}`)
       const download = await openReleaseAsset(asset)
       assert.equal(await download.response.text(), 'installer bytes')
       await assert.rejects(getDesktopUpdateAsset(channel, '../main', 'darwin-aarch64'))
@@ -94,22 +95,22 @@ test('private manifest keeps exact release signatures and delivers through authe
 })
 
 test('release assets reject untrusted redirects and require a server credential', async (t) => {
-  const asset = { id: 2, name: 'MatterDraft-Studio-1.2.3-macOS-arm64.dmg', size: 80 }
-  delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN
+  const asset = { id: 2, name: 'CasePacket-1.2.3-macOS-arm64.dmg', size: 80 }
+  delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
   const request = t.mock.method(globalThis, 'fetch', async () =>
     Response.redirect('https://release-assets.githubusercontent.com.evil.example/asset'),
   )
   await assert.rejects(openReleaseAsset(asset), { code: 'DEPENDENCY_UNAVAILABLE' })
   assert.equal(request.mock.callCount(), 0)
-  process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = 'fixture-token'
-  t.after(() => delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN)
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
   await assert.rejects(openReleaseAsset(asset), { code: 'DEPENDENCY_UNAVAILABLE' })
   assert.equal(request.mock.callCount(), 1)
 })
 
 test('a missing feed reports no update only when the server can read the repository', async (t) => {
-  process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = 'fixture-token'
-  t.after(() => delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN)
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
   let canRead = true
   t.mock.method(globalThis, 'fetch', async (url) =>
     canRead && url === upstream + '/releases?per_page=1'

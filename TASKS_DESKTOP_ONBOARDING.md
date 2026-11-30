@@ -1,4 +1,4 @@
-# MatterDraft Studio desktop and portal integration plan
+# CasePacket desktop and portal integration plan
 
 Updated 25 November 2026. The first checkpoint is a verified test account completing browser sign-in from a locally packaged Apple Silicon build against the local Nuxt backend. Developer ID signing and notarization are deferred to broader distribution. The pilot opens after a separate clean-Mac run from landing page to first synthetic export.
 
@@ -34,7 +34,12 @@ Start ONB-01 and ONB-03 together using the local portal. ONB-04 can progress ind
 - Confirm deployed discovery metadata during ONB-01. In the checked-out provider the expected authorization and token paths are `/api/auth/oauth2/authorize` and `/api/auth/oauth2/token`. Use the system browser, Authorization Code with PKCE S256, the exact `legal.matterdraft.studio:/oauth/callback` redirect and a form-encoded token exchange. Request only needed scopes, including `offline_access` if required for refresh. Use the existing consent flow to show the connected identity and allow account switching.
 - Keep one short-lived, single-use pending attempt in native memory with a fresh verifier and unpredictable state. Handle callbacks on cold and warm app launch. Match the callback scheme and path exactly. Reject expired or invalid attempts, duplicate parameters, mismatched state and replays. A cold launch without a live attempt gives a restart-sign-in action. Return status to Vue without exposing the callback URL, authorization code, verifier or tokens.
 - Store refresh credentials in macOS Keychain and serialize refreshes to avoid rotating the same credential concurrently. Verify token lifetimes, refresh rotation, replay handling and revocation with the registered client. Server-side desktop APIs must validate bearer tokens for the intended resource, client and scope using the provider's supported verification path. Resolve the verified user and current account permissions server-side. The portal cookie session, email in the request, and OIDC ID token carry no desktop API authority.
-- Separate account connection, trial status and vault state. A fresh install shows **Connect MatterDraft** before vault setup. A returning user can unlock an existing vault and access permitted files during sign-in or activation failure. A valid signed grant continues offline across ordinary session expiry or browser sign-out. Explicit desktop disconnect clears the local session and active grant, attempts online token revocation when available, and leaves the vault available for permitted actions. Account switching needs fresh authorization and activation for the newly selected account.
+- Separate account connection, trial status and vault state. A fresh install shows **Connect CasePacket** before vault
+  setup. A returning user can unlock an existing vault and access permitted files during sign-in or activation failure.
+  A valid signed grant continues offline across ordinary session expiry or browser sign-out. Explicit desktop disconnect
+  clears the local session and active grant, attempts online token revocation when available, and leaves the vault
+  available for permitted actions. Account switching needs fresh authorization and activation for the newly selected
+  account.
 
 ## Activation and trial cutover
 

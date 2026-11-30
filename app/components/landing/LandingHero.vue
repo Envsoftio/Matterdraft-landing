@@ -88,7 +88,7 @@ function finishGesture(event: PointerEvent) {
 </script>
 
 <template>
-  <section class="studio-hero" id="landing-hero" aria-labelledby="hero-title">
+  <section class="casepacket-hero" id="landing-hero" aria-labelledby="hero-title">
     <div class="frame hero-intro">
       <p class="hero-eyebrow">Desktop document preparation for advocates and chambers</p>
       <h1 id="hero-title">From case papers to an indexed court bundle</h1>
@@ -143,7 +143,7 @@ function finishGesture(event: PointerEvent) {
         <span class="traffic-lights" aria-hidden="true"><i /><i /><i /></span>
         <span class="window-caption">
           <Monitor :size="14" />
-          <span class="window-product">MatterDraft Studio ·</span>
+          <span class="window-product">CasePacket ·</span>
           <b>{{ matterName }}</b>
           <span class="window-reference">({{ matterReference }})</span>
         </span>
@@ -286,8 +286,8 @@ function finishGesture(event: PointerEvent) {
               Preview bundle export
             </DialogTrigger>
             <DialogPortal>
-              <DialogOverlay class="studio-overlay" />
-              <DialogContent class="studio-dialog">
+              <DialogOverlay class="casepacket-overlay" />
+              <DialogContent class="casepacket-dialog">
                 <DialogTitle>Bundle export preview</DialogTitle>
                 <DialogDescription>
                   This fictional matter contains six documents across four parts and 196 numbered

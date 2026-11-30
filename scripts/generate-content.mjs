@@ -71,8 +71,16 @@ export function renderSitemap(
   const entries = config.indexable
     ? [...new Set(paths)].map((path) => {
         const doc = legalDocs.find((d) => '/' + d.slug === path)
-        const lastmod = doc?.lastModified ? '  <lastmod>' + escapeXml(doc.lastModified) + '</lastmod>\n' : ''
-        return '  <url>\n    <loc>' + escapeXml(canonicalUrl(path, config.siteUrl)) + '</loc>\n' + lastmod + '  </url>'
+        const lastmod = doc?.lastModified
+          ? '  <lastmod>' + escapeXml(doc.lastModified) + '</lastmod>\n'
+          : ''
+        return (
+          '  <url>\n    <loc>' +
+          escapeXml(canonicalUrl(path, config.siteUrl)) +
+          '</loc>\n' +
+          lastmod +
+          '  </url>'
+        )
       })
     : []
   return [
@@ -92,14 +100,14 @@ export function renderProductMarkdown(config) {
     '',
     '> ' + facts.summary,
     '',
-    '[MatterDraft Studio website](' + homepage + ')',
+    '[CasePacket website](' + homepage + ')',
     '',
     'Desktop platforms: ' + facts.platforms.join(' and ') + '.',
     '',
     '## Document privacy',
     '',
     'Case files, working copies, recognised text and finished bundles stay on your device. ' +
-      'MatterDraft does not upload these files or their contents to its servers. ' +
+      'CasePacket does not upload these files or their contents to its servers. ' +
       '[Read the Privacy Policy](' +
       canonicalUrl('/privacy', siteUrl) +
       ') for how the website handles account and support information.',
@@ -254,7 +262,8 @@ export async function generateContent({ projectRoot = PROJECT_ROOT, env = proces
 
   // Generate per-policy markdown files for AI agent consumption
   for (const document of documents) {
-    const marker = '---\ntitle: ' + document.title + '\ndescription: ' + document.description + '\n---\n'
+    const marker =
+      '---\ntitle: ' + document.title + '\ndescription: ' + document.description + '\n---\n'
     const body = prepareLegalMarkdown(document.markdown)
     output.set('public/' + document.slug + '.md', marker + body)
   }

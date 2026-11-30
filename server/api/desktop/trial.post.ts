@@ -29,7 +29,12 @@ export default applicationRoute('/api/desktop/trial', async (event) => {
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) applicationFailure(400)
   const { accountId, action } = body as Record<string, unknown>
-  if (typeof accountId !== 'string' || !accountId || accountId.length > 128 || action !== 'activate')
+  if (
+    typeof accountId !== 'string' ||
+    !accountId ||
+    accountId.length > 128 ||
+    action !== 'activate'
+  )
     applicationFailure(422)
   return activateDesktopTrial(client, accountId, profile.sub)
 })

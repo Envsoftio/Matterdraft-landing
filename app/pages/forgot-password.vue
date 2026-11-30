@@ -2,10 +2,7 @@
 import { FormRoot } from 'reka-ui'
 import { authClient } from '~~/lib/auth-client'
 definePageMeta({ layout: false })
-usePrivatePageSeo(
-  'Reset password',
-  'Request a password reset email for your MatterDraft Studio account.',
-)
+usePrivatePageSeo('Reset password', 'Request a password reset email for your CasePacket account.')
 const email = ref('')
 const busy = ref(false)
 const sent = ref(false)

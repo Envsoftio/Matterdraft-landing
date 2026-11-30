@@ -2,7 +2,7 @@
  * @param {import("./lifecycle").LandingScope} scope
  */
 export function mountHeroExperience(scope) {
-  /* MatterDraft premium hero. Illustrative UI only; no document processing.
+  /* CasePacket premium hero. Illustrative UI only; no document processing.
    Scoped independently so the existing page and document handlers stay intact. */
   ;(() => {
     'use strict'

@@ -12,7 +12,7 @@ definePageMeta({
   layout: false,
   pageTransition: false,
 })
-usePrivatePageSeo('Plans & billing', 'View your MatterDraft Studio trial and device licences.')
+usePrivatePageSeo('Plans & billing', 'View your CasePacket trial and device licences.')
 
 const route = useRoute()
 const accountId = String(route.params.accountId)
@@ -311,8 +311,7 @@ onMounted(() => {
               <NuxtTime :datetime="trial.expiresAt" date-style="medium" time-style="short" />.
             </p>
             <p v-else class="body-6">
-              Activate your trial in MatterDraft Studio on your computer. No payment details
-              required.
+              Activate your trial in CasePacket on your computer. No payment details required.
             </p>
           </div>
           <span
@@ -372,7 +371,7 @@ onMounted(() => {
                     <label :for="`device-count-${plan.id}`" class="title-4"
                       >Number of devices</label
                     >
-                    <StudioField
+                    <CasePacketField
                       ><input
                         :id="`device-count-${plan.id}`"
                         :value="quantity(plan)"
@@ -386,11 +385,11 @@ onMounted(() => {
                         @input="
                           changeQuantity(plan, ($event.target as HTMLInputElement).valueAsNumber)
                         "
-                    /></StudioField>
+                    /></CasePacketField>
                   </div>
                   <div class="customer-field">
                     <label :for="`access-term-${plan.id}`" class="title-4">Access duration</label>
-                    <StudioSelect
+                    <CasePacketSelect
                       :id="`access-term-${plan.id}`"
                       :model-value="accessTerms[plan.id] ?? '1'"
                       :options="termOptions"
@@ -412,7 +411,7 @@ onMounted(() => {
                   <div class="customer-field">
                     <label :for="`coupon-code-${plan.id}`" class="title-4">Coupon code</label>
                     <div class="billing-coupon-input">
-                      <StudioField
+                      <CasePacketField
                         ><input
                           :id="`coupon-code-${plan.id}`"
                           v-model="couponCodes[plan.id]"
@@ -422,7 +421,7 @@ onMounted(() => {
                           :disabled="busy"
                           @input="clearCoupon(plan)"
                           @keydown.enter.prevent="applyCoupon(plan)"
-                      /></StudioField>
+                      /></CasePacketField>
                       <button
                         v-if="appliedCoupons[plan.id]"
                         type="button"

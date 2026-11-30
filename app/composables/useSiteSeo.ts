@@ -11,7 +11,7 @@ export interface PageSeo {
 
 /** Public documents derive canonical and social URLs from the configured origin. */
 export function useSiteSeo(page: PageSeo): void {
-  const config = useRuntimeConfig().public
+  const config = useRuntimeConfig().public.casepacket
   const canonical = new URL(page.path, config.siteUrl).href
   const image = new URL(site.socialImage.path, config.siteUrl).href
   const indexable = ['true', '1'].includes(String(config.indexable).toLowerCase())
@@ -76,7 +76,7 @@ export function useSiteSeo(page: PageSeo): void {
         {
           '@type': 'ListItem',
           position: 3,
-          name: page.title.replace(' | MatterDraft Studio', ''),
+          name: page.title.replace(` | ${site.name}`, ''),
           item: canonical,
         },
       ],

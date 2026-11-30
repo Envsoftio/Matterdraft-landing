@@ -44,10 +44,10 @@ const passwordVisible = ref(false)
         <Eye v-else :size="20" aria-hidden="true" />
       </Toggle>
     </div>
-    <FieldDescription v-if="hint" class="mt-2 text-xs text-studio-muted">{{
+    <FieldDescription v-if="hint" class="mt-2 text-xs text-casepacket-muted">{{
       hint
     }}</FieldDescription>
-    <FieldError class="mt-2 text-xs text-studio-danger" />
+    <FieldError class="mt-2 text-xs text-casepacket-danger" />
   </FieldRoot>
 </template>
 

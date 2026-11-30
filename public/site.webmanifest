@@ -1,6 +1,6 @@
 {
-  "name": "MatterDraft Studio",
-  "short_name": "MatterDraft",
+  "name": "CasePacket",
+  "short_name": "CasePacket",
   "description": "Legal document and court bundle software",
   "start_url": "/",
   "display": "standalone",

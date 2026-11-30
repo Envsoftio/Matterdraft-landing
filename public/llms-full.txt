@@ -1,14 +1,14 @@
-# MatterDraft Studio
+# CasePacket
 
-> MatterDraft Studio is a desktop app for lawyers, advocates, chambers and legal teams preparing legal documents and indexed court bundles on their computers.
+> CasePacket is a desktop app for lawyers, advocates, chambers and legal teams preparing legal documents and indexed court bundles on their computers.
 
-[MatterDraft Studio website](https://matterdraft.legal/)
+[CasePacket website](https://matterdraft.legal/)
 
 Desktop platforms: Windows and macOS.
 
 ## Document privacy
 
-Case files, working copies, recognised text and finished bundles stay on your device. MatterDraft does not upload these files or their contents to its servers. [Read the Privacy Policy](https://matterdraft.legal/privacy) for how the website handles account and support information.
+Case files, working copies, recognised text and finished bundles stay on your device. CasePacket does not upload these files or their contents to its servers. [Read the Privacy Policy](https://matterdraft.legal/privacy) for how the website handles account and support information.
 
 ## Product scope
 
@@ -23,7 +23,7 @@ Case files, working copies, recognised text and finished bundles stay on your de
 
 ### Keep case files on your computer
 
-Process documents on your computer and save encrypted matter backups. MatterDraft encrypts case files and working copies in the local vault.
+Process documents on your computer and save encrypted matter backups. CasePacket encrypts case files and working copies in the local vault.
 
 [See this workflow on the website](https://matterdraft.legal/#local-processing)
 
@@ -93,9 +93,9 @@ The [early access section](https://matterdraft.legal/#early-access) shows whethe
 
 ## Frequently asked questions
 
-### What is MatterDraft Studio?
+### What is CasePacket?
 
-MatterDraft Studio is a desktop app for advocates, chambers and legal teams. It brings PDF editing, searchable scans and court bundle preparation into one workspace.
+CasePacket is a desktop app for advocates, chambers and legal teams. It brings PDF editing, searchable scans and court bundle preparation into one workspace.
 
 ### What does an exported court bundle include?
 
@@ -103,7 +103,7 @@ An exported bundle includes numbered pages, a linked index and bookmarks. Save o
 
 [See the bundle export preview](https://matterdraft.legal/#export)
 
-### Can MatterDraft Studio make scanned PDFs searchable?
+### Can CasePacket make scanned PDFs searchable?
 
 Yes. OCR adds searchable text to a PDF working copy. Review the recognised text against the original scan.
 
@@ -115,23 +115,23 @@ Add the annexure to the matter, include it in the bundle and place it in the rig
 
 [Try changing the sample bundle](https://matterdraft.legal/#automation)
 
-### Are case files uploaded to MatterDraft’s servers?
+### Are case files uploaded to CasePacket’s servers?
 
 No. Case files, recognised text and finished bundles stay on your computer. Early access, account services and support run through the website.
 
 [Read the Privacy Policy](https://matterdraft.legal/privacy)
 
-### Which files does MatterDraft Studio encrypt?
+### Which files does CasePacket encrypt?
 
-MatterDraft encrypts files in your local workspace and the .matterdraft backups you save. For a PDF you export separately, choose password protection when you need an encrypted copy. Standard PDF and ZIP exports can be opened without a password.
+CasePacket encrypts files in your local workspace and the .casepacket backups you save. Existing .matterdraft backups still open in CasePacket. For a PDF you export separately, choose password protection when you need an encrypted copy. Standard PDF and ZIP exports can be opened without a password.
 
-[See how MatterDraft protects your files](https://matterdraft.legal/#local-processing)
+[See how CasePacket protects your files](https://matterdraft.legal/#local-processing)
 
-### What platforms does MatterDraft Studio run on?
+### What platforms does CasePacket run on?
 
-MatterDraft Studio is built for Windows and macOS.
+CasePacket is built for Windows and macOS.
 
-### How can I get early access to MatterDraft Studio?
+### How can I get early access to CasePacket?
 
 Check whether early access registration is open. You can sign up without entering payment details. Signups get launch updates and one month free after launch.
 

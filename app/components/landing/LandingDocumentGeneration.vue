@@ -28,7 +28,7 @@ function generate() {
 }
 </script>
 <template>
-  <section id="document-generation" class="studio-section">
+  <section id="document-generation" class="casepacket-section">
     <div class="frame">
       <SectionHeading v-bind="featureHeadings.templates" />
       <div class="template-grid" data-enter>
@@ -41,7 +41,7 @@ function generate() {
           <header>
             <small>Template example</small>
             <h3>Application to add delivery records</h3>
-            <p id="template-privacy" class="mt-2 text-sm text-studio-muted">
+            <p id="template-privacy" class="mt-2 text-sm text-casepacket-muted">
               Use fictional details in this example.
             </p>
           </header>
@@ -52,9 +52,9 @@ function generate() {
               :class="{ half: key === 'number' || key === 'date' }"
             >
               <Label :for="'field-' + key">{{ label }}</Label>
-              <StudioField
+              <CasePacketField
                 ><input :id="'field-' + key" v-model.trim="draft[key]" required maxlength="120"
-              /></StudioField>
+              /></CasePacketField>
             </div>
           </div>
           <button class="mini-action" type="submit">

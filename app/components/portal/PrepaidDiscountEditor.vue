@@ -87,7 +87,7 @@ async function update(
         <h2 id="prepaid-discounts-heading" class="font-heading text-xl font-semibold">
           Prepaid discounts
         </h2>
-        <p class="mt-1 text-sm text-studio-muted">
+        <p class="mt-1 text-sm text-casepacket-muted">
           Applies to all plans. A purchase uses the tier with the longest minimum duration it meets.
         </p>
       </div>
@@ -106,12 +106,12 @@ async function update(
 
     <form
       v-if="form"
-      class="mt-5 flex flex-wrap items-end gap-4 rounded-lg border border-studio-rule p-4"
+      class="mt-5 flex flex-wrap items-end gap-4 rounded-lg border border-casepacket-rule p-4"
       @submit.prevent="update(form.id ? 'edit' : 'create', form)"
     >
       <div>
         <label for="discount-months" class="portal-label">Minimum months</label>
-        <StudioField>
+        <CasePacketField>
           <input
             id="discount-months"
             ref="minimumField"
@@ -122,11 +122,11 @@ async function update(
             :max="maximumAccessMonths"
             required
           />
-        </StudioField>
+        </CasePacketField>
       </div>
       <div>
         <label for="discount-percent" class="portal-label">Discount (%)</label>
-        <StudioField>
+        <CasePacketField>
           <input
             id="discount-percent"
             v-model.number="form.discountPercent"
@@ -136,7 +136,7 @@ async function update(
             max="99"
             required
           />
-        </StudioField>
+        </CasePacketField>
       </div>
       <div class="flex flex-wrap gap-3">
         <button type="submit" class="portal-button" :disabled="busy">Save discount</button>
@@ -146,7 +146,7 @@ async function update(
       </div>
     </form>
 
-    <ul v-if="discounts.length" class="mt-4 divide-y divide-studio-rule">
+    <ul v-if="discounts.length" class="mt-4 divide-y divide-casepacket-rule">
       <li v-for="discount in discounts" :key="discount.id" class="py-4 last:pb-0">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-sm tabular-nums">
@@ -176,7 +176,7 @@ async function update(
         </div>
         <div
           v-if="removing?.id === discount.id"
-          class="mt-3 rounded-lg border border-studio-rule p-4"
+          class="mt-3 rounded-lg border border-casepacket-rule p-4"
         >
           <p class="text-sm">Remove this discount from new purchases?</p>
           <div class="mt-3 flex flex-wrap gap-3">
@@ -200,7 +200,7 @@ async function update(
         </div>
       </li>
     </ul>
-    <p v-else class="mt-4 text-sm text-studio-muted">
+    <p v-else class="mt-4 text-sm text-casepacket-muted">
       All durations are currently sold at the standard monthly rate.
     </p>
   </section>

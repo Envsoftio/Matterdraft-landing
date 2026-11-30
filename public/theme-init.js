@@ -1,8 +1,12 @@
 ;(function () {
-  var storageKey = 'matterdraft-theme'
+  var storageKey = 'casepacket-theme'
   var saved = null
   try {
     saved = localStorage.getItem(storageKey)
+    if (saved === null) {
+      saved = localStorage.getItem('matterdraft-theme')
+      if (saved === 'dark' || saved === 'light') localStorage.setItem(storageKey, saved)
+    }
   } catch (_) {
     /* Storage may be disabled. */
   }

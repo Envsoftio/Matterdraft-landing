@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
+import { assetRedirects, assetRedirectStatus } from './asset-redirects.mjs'
 import { NO_INDEX } from './discovery.mjs'
 import { copyPlaceholderPattern } from './generate-content.mjs'
 import { loadSiteConfig } from './site-config.mjs'
@@ -86,7 +87,7 @@ for (const id of [
 ])
   assert(home.includes(`<section id="${id}"`), `Missing landing page section: ${id}`)
 
-const header = home.match(/<header class="studio-header"[\s\S]*?<\/header>/)?.[0]
+const header = home.match(/<header class="casepacket-header"[\s\S]*?<\/header>/)?.[0]
 assert.match(header ?? '', /class="[^"]*\bheader-access-hidden\b[^"]*" href="#early-access"/)
 for (const href of [
   '#product',
@@ -98,12 +99,12 @@ for (const href of [
 ])
   assert(header.includes(`href="${href}"`), `Missing toolbar link to ${href}`)
 assert.match(home, /<h1 id="hero-title">From case papers to an indexed court bundle<\/h1>/)
-const hero = home.match(/<section class="studio-hero"[\s\S]*?<\/section>/)?.[0]
+const hero = home.match(/<section class="casepacket-hero"[\s\S]*?<\/section>/)?.[0]
 assert(hero?.includes('Desktop document preparation for advocates and chambers'))
 assert(hero?.includes('rebuild to update the page numbers, linked index and bookmarks together'))
 assert(hero.includes('href="#early-access"') && hero.includes('href="#workflow"'))
 assert(hero.includes('one month free after launch'))
-const footer = home.match(/<footer class="studio-footer"[\s\S]*?<\/footer>/)?.[0]
+const footer = home.match(/<footer class="casepacket-footer"[\s\S]*?<\/footer>/)?.[0]
 for (const section of [hero, footer]) {
   assert(section?.includes(`href="${settings.facts.advocateSurveyUrl}"`))
   assert(section.includes('Advocate survey on Google Forms'))
@@ -140,10 +141,12 @@ assert.equal(
   settings.indexable,
   'Unexpected Markdown alternate on homepage',
 )
-for (const required of ['196', 'Fictional', 'matterdraft-structured-data'])
+for (const required of ['196', 'Fictional', 'casepacket-structured-data'])
   assert(home.includes(required), `Missing server-rendered content: ${required}`)
 assert(
-  home.includes('We do not upload your documents, OCR text or finished bundles to our servers.'),
+  home.includes(
+    'without uploading your documents, recognised text or finished bundles to our servers.',
+  ),
 )
 for (const required of [
   'Early access registration',
@@ -164,6 +167,8 @@ const software = schema['@graph'].find((node) => node['@type'] === 'SoftwareAppl
 const webPage = schema['@graph'].find((node) => node['@type'] === 'WebPage')
 const website = schema['@graph'].find((node) => node['@type'] === 'WebSite')
 const publisherNode = schema['@graph'].find((node) => node['@type'] === 'Organization')
+assert.equal(software?.name, settings.facts.name)
+assert.equal(website?.name, settings.facts.name)
 assert(publisherNode?.['@id'], 'Publisher structured data is missing')
 assert.equal(publisherNode.name, publisher.name)
 assert.equal(publisherNode.url, publisher.url)
@@ -193,16 +198,25 @@ for (const file of [
   'favicon-32.png',
   'apple-touch-icon.png',
   'site.webmanifest',
-  'og/matterdraft-social.jpg',
+  'og/casepacket-social.jpg',
   'fonts/plus-jakarta-sans-latin-variable.woff2',
   'fonts/manrope-latin-variable.woff2',
   'fonts/jetbrains-mono-medium.woff2',
-  'brand/studio-wordmark-light.svg',
-  'brand/studio-wordmark-dark.svg',
+  'brand/casepacket-wordmark-light.svg',
+  'brand/casepacket-wordmark-dark.svg',
   '_headers',
   '404.html',
 ])
   assert((await stat(join(dist, file))).size > 0, `Missing ${file}`)
+const redirects = (await readFile(join(dist, '_redirects'), 'utf8')).trim().split('\n')
+for (const [from, to] of Object.entries(assetRedirects)) {
+  assert(redirects.includes(`${from} ${to} ${assetRedirectStatus}`), `Missing redirect for ${from}`)
+  assert((await stat(join(dist, to))).size > 0, `Missing redirect target ${to}`)
+  await assert.rejects(stat(join(dist, from)), { code: 'ENOENT' })
+}
+const manifest = JSON.parse(await readFile(join(dist, 'site.webmanifest'), 'utf8'))
+assert.equal(manifest.name, settings.facts.name)
+assert.equal(manifest.short_name, settings.facts.name)
 const sitemap = await readFile(join(dist, 'sitemap.xml'), 'utf8')
 assert(sitemap.includes('<urlset'), 'Invalid sitemap')
 const canonical = new URL(homepage.path, settings.siteUrl).href
@@ -219,7 +233,7 @@ assert.equal(
   settings.indexable,
 )
 const llms = await readFile(join(dist, 'llms.txt'), 'utf8')
-assert(llms.startsWith('# MatterDraft'), 'llms.txt H1 missing')
+assert(llms.startsWith('# CasePacket'), 'llms.txt H1 missing')
 assert(llms.includes('/index.md'), 'Markdown product description not discoverable')
 const product = await readFile(join(dist, homepage.markdownPath.slice(1)), 'utf8')
 const faqHtml = home.match(/<section id="faq"[\s\S]*?<\/section>/)?.[0]

@@ -33,7 +33,7 @@ async function sendWelcomeEmail(user: { id: string; email: string }) {
     })
   } catch {
     // Verification has already succeeded. Keep the claim if SMTP acceptance is uncertain.
-    console.error('Could not complete MatterDraft welcome email delivery', { userId: user.id })
+    console.error('Could not complete CasePacket welcome email delivery', { userId: user.id })
   }
 }
 
@@ -49,7 +49,7 @@ async function requireDesktopCustomer(user?: { id: string; emailVerified: boolea
 }
 
 export const auth = betterAuth({
-  appName: 'MatterDraft Studio',
+  appName: 'CasePacket',
   baseURL,
   secret: process.env.BETTER_AUTH_SECRET,
   trustedOrigins: [new URL(baseURL).origin],

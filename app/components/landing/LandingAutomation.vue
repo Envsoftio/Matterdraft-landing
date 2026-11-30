@@ -304,14 +304,14 @@
             </button>
             <label for="bookmark-manual-title">Add a manual bookmark to this example</label>
             <div class="bookmark-manual-row">
-              <StudioField
+              <CasePacketField
                 ><input
                   id="bookmark-manual-title"
                   maxlength="80"
                   value="Supporting note"
                   aria-label="Manual bookmark title"
-              /></StudioField>
-              <StudioField
+              /></CasePacketField>
+              <CasePacketField
                 ><input
                   id="bookmark-manual-page"
                   type="number"
@@ -320,7 +320,7 @@
                   value="1"
                   aria-label="Manual bookmark page"
                   style="max-width: 62px"
-              /></StudioField>
+              /></CasePacketField>
               <button id="bookmark-add" type="button">Add</button>
             </div>
             <ol class="manual-bookmarks" id="manual-bookmarks"></ol>

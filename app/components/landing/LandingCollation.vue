@@ -49,7 +49,7 @@ function reset() {
 }
 </script>
 <template>
-  <section id="automation" class="studio-section alt">
+  <section id="automation" class="casepacket-section alt">
     <div id="collation" class="frame">
       <SectionHeading v-bind="featureHeadings.collation" />
       <div class="part-grid" data-enter>
@@ -83,11 +83,11 @@ function reset() {
               </span>
             </DropdownMenuTrigger>
             <DropdownMenuPortal>
-              <DropdownMenuContent class="studio-options" :side-offset="4">
+              <DropdownMenuContent class="casepacket-options" :side-offset="4">
                 <DropdownMenuItem
                   v-for="(category, j) in categories"
                   :key="category"
-                  class="studio-option"
+                  class="casepacket-option"
                   @select="move(doc.name, j)"
                 >
                   Move to end of {{ category }}
@@ -111,7 +111,7 @@ function reset() {
           bundle</span
         >
       </div>
-      <p class="mt-3 text-sm text-studio-muted" role="status">
+      <p class="mt-3 text-sm text-casepacket-muted" role="status">
         Agreement.pdf starts on page <strong>{{ agreementStart }}</strong>. The sample bundle has
         <strong>{{ rows.at(-1)?.end }}</strong> pages across four parts.
       </p>

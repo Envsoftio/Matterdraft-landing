@@ -10,7 +10,7 @@ const outputs = [
 ] as const
 </script>
 <template>
-  <section id="export" class="studio-section alt">
+  <section id="export" class="casepacket-section alt">
     <div class="frame">
       <SectionHeading v-bind="featureHeadings.outputs" layout="stack" />
       <div class="outputs" data-enter>

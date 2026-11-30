@@ -1,4 +1,47 @@
-# MatterDraft portal foundation
+# CasePacket portal foundation
+
+## CasePacket rollout
+
+1. Add the CasePacket environment keys in Netlify while keeping existing values available for rollback. Copy values
+   inside the secret store. Keep the existing Turso database URL and auth token, Better Auth origin and secret, Razorpay
+   webhook URL and signing secret, ZeptoMail credentials and the Apps Script receiver. Use the CasePacket sender display
+   name with the verified mailbox.
+2. Deploy the portal before advancing the desktop release feeds. It accepts both desktop client display labels and both
+   sets of published installer and updater asset names. Keep the same domain, OAuth public client ID, callback, UserInfo
+   claims, trial issuer and audience, and billing and early access endpoints. Previously cached brand image URLs
+   redirect permanently to the new assets.
+3. Apply `npm run db:migrate` using the normal deployment credentials after the compatible portal is live. Migration
+   `0035_casepacket_desktop_client` changes the built-in client's label to `CasePacket Desktop`. It leaves client IDs,
+   token and consent references, disabled state and audit history in place. The schema has no product-branded object
+   names. Take the normal database backup before applying migrations.
+4. Confirm OAuth sign-in and refresh, trial activation, vault recovery, download and the updater manifest in the
+   deployed preview before distribution. Verify the early access receiver and a real test email in their provider
+   sandboxes. Retain the current release keys, callback allowlists, SMTP mailbox and Razorpay webhook settings.
+
+| Setting used by current deployments                                                         | Compatibility alias                                                           |
+|---------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| `CASEPACKET_SITE_URL`                                                                       | `NUXT_PUBLIC_SITE_URL`                                                        |
+| `CASEPACKET_INDEXABLE`                                                                      | `NUXT_PUBLIC_INDEXABLE` or `INDEXABLE`                                        |
+| `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL`, `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET` | `EARLY_ACCESS_GOOGLE_SHEETS_URL`, `EARLY_ACCESS_GOOGLE_SHEETS_SECRET`         |
+| `CASEPACKET_RELEASES_GITHUB_TOKEN`                                                          | `MATTERDRAFT_RELEASES_GITHUB_TOKEN`                                           |
+| `CASEPACKET_DESKTOP_REDIRECT_URI`                                                           | `DESKTOP_REDIRECT_URI`                                                        |
+| `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY_ID`, `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY`           | `DESKTOP_TRIAL_SIGNING_KEY_ID`, `DESKTOP_TRIAL_SIGNING_KEY`                   |
+| `CASEPACKET_DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY`                                          | `DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY`                                       |
+| `CASEPACKET_LICENCE_TRIALS_ENABLED`                                                         | `LICENCE_TRIALS_ENABLED`                                                      |
+| `CASEPACKET_AI_REPORTING_ENABLED`, `CASEPACKET_AI_AGGREGATE_RETENTION_DAYS`                 | `MATTERDRAFT_AI_REPORTING_ENABLED`, `MATTERDRAFT_AI_AGGREGATE_RETENTION_DAYS` |
+| `CASEPACKET_LOCAL_TRIAL_BUILD_DIR`                                                          | `MATTERDRAFT_LOCAL_TRIAL_BUILD_DIR`                                           |
+
+The new key takes precedence whenever it is present. Keep the existing trial signing key and key ID and vault recovery
+encryption key when copying to the new settings. Remove the aliases after all build and function scopes use the
+CasePacket keys and the rollback window closes.
+
+With no explicit database URL, local development opens an existing `.data/matterdraft-dev.db` in place. A new checkout
+uses `.data/casepacket-dev.db`. If both exist, set `TURSO_DATABASE_URL` to the intended database.
+
+For rollback, use a portal revision that can read both labels where possible. If a pre-rebrand portal must be restored,
+revert only the label for the built-in `matterdraft-studio-desktop` row to `MatterDraft Studio Desktop` before switching
+traffic, and restore `CasePacket Desktop` on redeploy. Keep the migration journal and customer records. Keep the
+compatible asset resolver live while serving CasePacket downloads.
 
 The product scope is user login, subscription management, device licensing and support tickets. Organisation membership and staff administration support those workflows. Product usage reporting, analytics dashboards, notification inboxes, campaigns and incident management are outside scope. See `PRD_CUSTOMER_AND_ADMIN_BACKEND.md`.
 
@@ -55,13 +98,22 @@ Account owners and billing managers see the published plans for their selected a
 
 ## Desktop installers
 
-Home links to **Download and install** inside the signed-in workspace. The server reads the newest complete build from private [`Envsoftio/advocate_app` GitHub Releases](https://github.com/Envsoftio/advocate_app/releases). Configure `MATTERDRAFT_RELEASES_GITHUB_TOKEN` in Netlify with Functions scope. Use a fine-grained token restricted to that repository with **Contents → Read-only**. The server requires all four platform installers and accepts both current filenames and older prerelease filenames. It caches the installer list for five minutes.
+Home links to **Download and install** inside the signed-in workspace. The server reads the newest complete build from
+private [`Envsoftio/advocate_app` GitHub Releases](https://github.com/Envsoftio/advocate_app/releases). Configure
+`CASEPACKET_RELEASES_GITHUB_TOKEN` in Netlify with Functions scope. Use a fine-grained token restricted to that
+repository with **Contents → Read-only**. The server requires all four platform installers and accepts both current
+filenames and older prerelease filenames. It caches the installer list for five minutes.
 
 The installer list and transfer require a verified customer with access to the selected account. The transfer endpoint records the user, platform, exact release tag and request time in `desktop_download`. Super Admins can review requests under **Installer downloads**. GitHub normally issues a short-lived download redirect, which goes straight to its release CDN. A recipient can reuse that URL until it expires. If GitHub returns the bytes directly, the portal streams the response within the hosting platform's response limits.
 
 Signed-in desktop clients check `/api/desktop/updates/unsigned` or `/api/desktop/updates/stable` using their portal OAuth session. The first route resolves the current tag from the private GitHub feed branch. The second uses GitHub's Latest designated release. Tauri verifies the update using the channel's embedded public key. Deploy the portal first, then publish a desktop build with the new endpoints. Builds that shipped with a GitHub endpoint need a one-time install from the portal.
 
-If GitHub is unavailable, the page shows an error and retry action. When there is no complete release in the download channel, the page shows an unavailable state. Verify a signed-in browser download and a clean-device installation for each published build. For an isolated browser check, start the disposable Nuxt portal with `--import ./scripts/mock-github-release.mjs` immediately after `node`, then run the harness with `PORTAL_CHECK_INSTALLERS=1`. The fixture returns a synthetic release and dummy download bytes without publishing them.
+If GitHub is unavailable, the page shows an error and retry action. When there is no complete release in the download
+channel, the page shows an unavailable state. Verify a signed-in browser download and a clean-device installation for
+each published build. For an isolated browser check, start the disposable Nuxt portal with
+`--import ./scripts/mock-github-release.mjs` immediately after `node`, then run the harness with
+`CASEPACKET_PORTAL_CHECK_INSTALLERS=1`. The fixture returns a synthetic release and dummy download bytes without
+publishing them.
 
 Local verification on 26 November 2026: the production build, type check, 43 unit tests, changed-file formatting and direct execution of the packaged release selector passed. The selector returned all four verified public `v0.1.1-unsigned.7` URLs and omitted the direct URLs from the list API response. The broader browser harness stopped during its production-mode account email setup before reaching downloads, so authenticated browser handoff and visual review of this change remain unverified.
 
@@ -81,15 +133,33 @@ The desktop build reads current personal and organisation memberships from the `
 
 The authorization server's public metadata and a full native round trip must be checked against the desktop application before release. The web portal alone cannot verify OS scheme registration or token storage.
 
-For a focused regression run against an isolated local server, run `PORTAL_CHECK_URL=http://127.0.0.1:3012 PORTAL_CHECK_DATABASE=file:/private/tmp/matterdraft-portal-e2e/check.db node scripts/verify-desktop-auth.mjs`. Use the disposable-server setup below, with ZeptoMail credentials unset. The check creates synthetic customers, verifies sign-in and workspace claims without a registration call, exercises PKCE/callback/code-replay rejection and refresh rotation, and restores the client's enabled state after testing disabled-client rejection. `npm test` also covers fresh and upgraded database migrations, preservation of older registrations, and disabled-client persistence.
+For a focused regression run against an isolated local server, run
+`CASEPACKET_PORTAL_CHECK_URL=http://127.0.0.1:3012 CASEPACKET_PORTAL_CHECK_DATABASE=file:/private/tmp/casepacket-portal-e2e/check.db node scripts/verify-desktop-auth.mjs`.
+Use the disposable-server setup below, with ZeptoMail credentials unset. The check creates synthetic customers, verifies
+sign-in and workspace claims without a registration call, exercises PKCE/callback/code-replay rejection and refresh
+rotation, and restores the client's enabled state after testing disabled-client rejection. `npm test` also covers fresh
+and upgraded database migrations, preservation of older registrations, and disabled-client persistence.
 
 ### Desktop trial activation
 
-Desktop activation uses the existing account trial records. Set `DESKTOP_TRIAL_SIGNING_KEY_ID` and provide the Ed25519 PKCS#8 PEM in the server secret `DESKTOP_TRIAL_SIGNING_KEY`. Set `LICENCE_TRIALS_ENABLED=true` to allow desktop owners to start new trials. An existing portal trial keeps its original expiry.
+Desktop activation uses the existing account trial records. Set `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY_ID` and provide
+the Ed25519 PKCS#8 PEM in the server secret `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY`. Set
+`CASEPACKET_LICENCE_TRIALS_ENABLED=true` to allow desktop owners to start new trials. An existing portal trial keeps its
+original expiry.
 
-Build the macOS app with `MATTERDRAFT_TRIAL_VERIFY_KEYS` set to the matching key ID and unpadded base64url encoding of the raw 32-byte Ed25519 public key, in the form `key-id:public-key`. The build accepts a comma-separated list for overlapping key rotations. Keep the private key on the server. For the isolated OAuth smoke test, set `PORTAL_CHECK_TRIAL_PUBLIC_KEY` to the matching public PEM to exercise activation and verify that retries keep the original expiry.
+Build the macOS app with `CASEPACKET_TRIAL_VERIFY_KEYS` set to the matching key ID and unpadded base64url encoding of
+the raw 32-byte Ed25519 public key, in the form `key-id:public-key`. The build accepts a comma-separated list for
+overlapping key rotations. Keep the private key on the server. For the isolated OAuth smoke test, set
+`CASEPACKET_PORTAL_CHECK_TRIAL_PUBLIC_KEY` to the matching public PEM to exercise activation and verify that retries
+keep the original expiry.
 
-The desktop starts or resumes the trial when the owner opens the workspace after signing in. For local testing, run `./dev.sh --local-trial` from the desktop checkout to start a loopback portal with an isolated database and matching signing and verification keys. Use a synthetic account and local mail previews. The former portal trial-start POST returns 404, and the portal continues showing existing trial dates. Configure the matching GitHub repository variable `MATTERDRAFT_TRIAL_VERIFY_KEYS` before releasing the macOS package. Verify the staged portal and packaged app together before distributing the enforced build. Roll out the desktop and portal together. An updated desktop can still read its cached device-bound grant until expiry, while older builds need the desktop update to activate against this portal.
+The desktop starts or resumes the trial when the owner opens the workspace after signing in. For local testing, run
+`./dev.sh --local-trial` from the desktop checkout to start a loopback portal with an isolated database and matching
+signing and verification keys. Use a synthetic account and local mail previews. The former portal trial-start POST
+returns 404, and the portal continues showing existing trial dates. Configure the matching GitHub repository variable
+`CASEPACKET_TRIAL_VERIFY_KEYS` before releasing the macOS package. Verify the staged portal and packaged app together
+before distributing the enforced build. Roll out the desktop and portal together. An updated desktop can still read its
+cached device-bound grant until expiry, while older builds need the desktop update to activate against this portal.
 
 
 ## Deployment prerequisites
@@ -97,7 +167,9 @@ The desktop starts or resumes the trial when the owner opens the workspace after
 - Netlify must receive `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BETTER_AUTH_URL` (the exact HTTPS portal origin), `BETTER_AUTH_SECRET`, `ZEPTOMAIL_SMTP_PASSWORD` and `ZEPTOMAIL_FROM` as server environment variables. Use separate database and secrets for deploy previews. Never use the local development `.env` in Netlify.
 - Netlify uses `npm run build` with the Nitro `netlify` preset. The preset writes public files to `dist` and generates the server function for the portal and its API routes.
 - Run migrations against each target database before its release. Arrange database backups and restore verification before accepting production accounts.
-- Leave `DESKTOP_REDIRECT_URI` unset for the built-in client, or set it to the exact built-in callback `legal.matterdraft.studio:/oauth/callback`. Changing the callback requires a coordinated portal migration and desktop release.
+- Leave `CASEPACKET_DESKTOP_REDIRECT_URI` unset for the built-in client, or set it to the exact built-in callback
+  `legal.matterdraft.studio:/oauth/callback`. Changing the callback requires a coordinated portal migration and desktop
+  release.
 - Review dependency advisories and the remaining manual checks before production launch. Local query, error-contract and opt-in route/browser checks exist. The release still needs the deployment, ZeptoMail delivery and native desktop checks listed below.
 - Rotate the existing early access Google Apps Script shared secret before deployment. Its old value was present in the tracked `.env.example`; the local value has been moved to ignored `.env`.
 
@@ -161,7 +233,10 @@ The Organisations page supports bounded name search and 25-row pagination. A det
 
 ## Support conversations, 18 November 2026
 
-Apply `drizzle/0004_elite_preak.sql` to each target database before deploying the support routes. It adds account-scoped `support_ticket` and `support_message` records without attachments or documents; the earlier migrations are unchanged. The migration applied successfully to a disposable local database at `/private/tmp/matterdraft-support-check-20261118.db`. It has **not** been applied to the hosted database.
+Apply `drizzle/0004_elite_preak.sql` to each target database before deploying the support routes. It adds account-scoped
+`support_ticket` and `support_message` records without attachments or documents; the earlier migrations are unchanged.
+The migration applied successfully to a disposable local database at
+`/private/tmp/casepacket-support-check-20261118.db`. It has **not** been applied to the hosted database.
 
 Verified customers use `/a/:accountId/tickets` to create and view only tickets they created for that account. Every customer request checks current account membership; detail and reply queries also check the creator. Categories are question, bug, billing and feedback. JSON request bodies are capped at 48 KiB; subject length is at most 120 characters and message length is at most 10,000. Vue renders both as text. Ticket and reply submissions carry a client-generated UUID key so a retry after an uncertain response cannot create a second record. After an ambiguous response, the UI asks the user to check the ticket or conversation before retrying with the same key. Customers and staff can reply while a ticket is active; resolved and closed tickets have no reply form. Reopening policy and SLA targets remain undecided and are not promised in the UI.
 
@@ -245,7 +320,9 @@ TURSO_DATABASE_URL=https://127.0.0.1:9 TURSO_AUTH_TOKEN=local-only BETTER_AUTH_U
 
 ## Licence catalogue and test checkout
 
-Apply `npm run db:migrate` before deploying the updated portal. Solo includes two devices for ₹499 per month including GST. Chamber is ₹349 per device per month including GST with a three device minimum. The existing seven day trial is enabled in development by default. Set `LICENCE_TRIALS_ENABLED=true` to offer it in a hosted environment.
+Apply `npm run db:migrate` before deploying the updated portal. Solo includes two devices for ₹499 per month including
+GST. Chamber is ₹349 per device per month including GST with a three device minimum. The existing seven day trial is
+enabled in development by default. Set `CASEPACKET_LICENCE_TRIALS_ENABLED=true` to offer it in a hosted environment.
 
 Super admins can add drafts, publish them, edit current plans, archive plans from sale and permanently delete unused plans in **Licence plans**. Purchase records retain the plan name, rate, device count, selected term, discount and total accepted at checkout.
 

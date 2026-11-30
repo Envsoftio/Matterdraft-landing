@@ -10,9 +10,12 @@ import { trialDuration } from '../server/utils/licence-trials.ts'
 test('desktop trial preserves one expiry per account across activations', async (t) => {
   const signing = generateKeyPairSync('ed25519')
   const env = {
-    DESKTOP_TRIAL_SIGNING_KEY_ID: 'DESKTOP_TRIAL_SIGNING_KEY',
-    DESKTOP_TRIAL_SIGNING_KEY: signing.privateKey.export({ format: 'pem', type: 'pkcs8' }),
-    LICENCE_TRIALS_ENABLED: 'true',
+    CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY_ID: 'CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY',
+    CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY: signing.privateKey.export({
+      format: 'pem',
+      type: 'pkcs8',
+    }),
+    CASEPACKET_LICENCE_TRIALS_ENABLED: 'true',
   }
   for (const [key, value] of Object.entries(env)) {
     const previous = process.env[key]

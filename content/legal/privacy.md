@@ -1,13 +1,17 @@
-# MatterDraft Studio — Privacy Policy
+# CasePacket — Privacy Policy
 
 **Effective date:** 19 November 2026\
 **Last updated:** 26 November 2026
 
-Envsoft Solutions LLP, based in India, operates MatterDraft Studio and matterdraft.legal. This policy covers the website, account portal, and MatterDraft Studio desktop app.
+Envsoft Solutions LLP, based in India, operates CasePacket and matterdraft.legal. This policy covers the website,
+account portal, and CasePacket desktop app.
 
 ## Your case files stay on your device
 
-The MatterDraft Studio desktop app processes legal documents on your own computer. Your source files, working copies, recognised text, matter details and finished bundles stay on your device. MatterDraft does not upload these files or their contents to our servers, store them online, or use them to train AI models. You control where you save, back up, or share your files. If you save to a folder that syncs with a cloud service, that service handles those copies under its own terms.
+The CasePacket desktop app processes legal documents on your own computer. Your source files, working copies, recognised
+text, matter details and finished bundles stay on your device. CasePacket does not upload these files or their contents
+to our servers, store them online, or use them to train AI models. You control where you save, back up, or share your
+files. If you save to a folder that syncs with a cloud service, that service handles those copies under its own terms.
 
 The website examples use fictional documents. Keep client names, case details, and legal documents out of the examples, support tickets, emails, and survey responses. For help, describe the issue without sharing confidential material.
 
@@ -22,7 +26,10 @@ The website examples use fictional documents. Keep client names, case details, a
 
 ## Cookies and browser storage
 
-The account portal uses cookies to keep you signed in, protect your session and complete authorised desktop sign-in. Your browser also stores your light or dark theme preference. You can clear these through your browser settings. Clearing account cookies signs you out of that browser. The MatterDraft website does not use advertising pixels or cross-site advertising cookies.
+The account portal uses cookies to keep you signed in, protect your session and complete authorised desktop sign-in.
+Your browser also stores your light or dark theme preference. You can clear these through your browser settings.
+Clearing account cookies signs you out of that browser. The CasePacket website does not use advertising pixels or
+cross-site advertising cookies.
 
 ## Service providers and disclosures
 
@@ -42,6 +49,7 @@ Email [hello@matterdraft.legal](mailto:hello@matterdraft.legal) to ask what pers
 
 The grievance officer is **Neha Sharma (CEO)**. You can reach her at [hello@matterdraft.legal](mailto:hello@matterdraft.legal). We handle covered grievances within applicable time limits, including within one month where India's sensitive personal data rules apply.
 
-MatterDraft accounts are intended for adults. If you believe a child has submitted account information to us, please contact us.
+CasePacket accounts are intended for adults. If you believe a child has submitted account information to us, please
+contact us.
 
 If this policy changes, we will update the dates above and provide any notice required by law.

@@ -35,7 +35,7 @@ function description(index: number, pages: number) {
 }
 </script>
 <template>
-  <section id="volumes" class="studio-section">
+  <section id="volumes" class="casepacket-section">
     <div class="frame">
       <SectionHeading v-bind="featureHeadings.volumes" layout="stack" />
       <div class="target-row">
@@ -56,7 +56,7 @@ function description(index: number, pages: number) {
         </ToggleGroupRoot>
       </div>
       <TransitionGroup
-        name="studio-volume"
+        name="casepacket-volume"
         tag="div"
         class="volume-grid"
         data-enter

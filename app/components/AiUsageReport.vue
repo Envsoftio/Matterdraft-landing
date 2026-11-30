@@ -60,14 +60,14 @@ const alertLabels = {
       {{ usage.coverage.aiEnabled }} last reported Local AI enabled.
       {{ usage.coverage.active }} reported model use in the selected period.
     </p>
-    <p class="mt-2 text-sm text-studio-muted">
+    <p class="mt-2 text-sm text-casepacket-muted">
       Activity on other accounts is unknown. Tests and diagnostics are excluded from feature use.
     </p>
     <h3 class="mt-6 font-semibold">Feature activity</h3>
-    <p v-if="!usage.features.length" class="mt-2 text-sm text-studio-muted">
+    <p v-if="!usage.features.length" class="mt-2 text-sm text-casepacket-muted">
       No feature activity was reported in this period.
     </p>
-    <ul v-else class="mt-2 divide-y divide-studio-rule">
+    <ul v-else class="mt-2 divide-y divide-casepacket-rule">
       <li v-for="feature in usage.features" :key="feature.feature" class="py-3 text-sm">
         <p class="font-semibold">{{ features[feature.feature] || feature.feature }}</p>
         <p>
@@ -93,11 +93,13 @@ const alertLabels = {
       </li>
     </ul>
     <h3 class="mt-6 font-semibold">Models and diagnostics</h3>
-    <p v-if="usage.models.length > 1" class="mt-2 text-sm text-studio-muted">
+    <p v-if="usage.models.length > 1" class="mt-2 text-sm text-casepacket-muted">
       A job that used more than one model contributes to each model’s job count.
     </p>
-    <p v-if="!usage.models.length" class="mt-2 text-sm text-studio-muted">No reports received.</p>
-    <ul v-else class="mt-2 divide-y divide-studio-rule">
+    <p v-if="!usage.models.length" class="mt-2 text-sm text-casepacket-muted">
+      No reports received.
+    </p>
+    <ul v-else class="mt-2 divide-y divide-casepacket-rule">
       <li v-for="model in usage.models" :key="model.model" class="py-3 text-sm">
         <p class="font-semibold">{{ modelNames[model.model] || model.model }}</p>
         <p>
@@ -120,7 +122,7 @@ const alertLabels = {
     </ul>
     <template v-if="usage.releases.length">
       <h3 class="mt-6 font-semibold">Installed releases</h3>
-      <ul class="mt-2 divide-y divide-studio-rule">
+      <ul class="mt-2 divide-y divide-casepacket-rule">
         <li v-for="row in usage.releases" :key="row.sha256" class="py-2 text-sm">
           {{ modelNames[row.model] || row.model }} ·
           <code :title="row.sha256">{{ row.sha256.slice(0, 12) }}</code>
@@ -130,7 +132,7 @@ const alertLabels = {
     </template>
     <template v-if="usage.attempts.length">
       <h3 class="mt-6 font-semibold">Model runtime attempts</h3>
-      <ul class="mt-2 divide-y divide-studio-rule">
+      <ul class="mt-2 divide-y divide-casepacket-rule">
         <li v-for="row in usage.attempts" :key="row.release + row.backend" class="py-3 text-sm">
           <p class="font-semibold">
             {{ modelNames[row.model] || row.model }} ·
@@ -158,16 +160,16 @@ const alertLabels = {
       </ul>
     </template>
     <h3 class="mt-6 font-semibold">Operational health</h3>
-    <ul class="mt-2 divide-y divide-studio-rule">
+    <ul class="mt-2 divide-y divide-casepacket-rule">
       <li v-for="row in usage.health" :key="row.signal" class="py-2 text-sm">
         {{ healthLabels[row.signal] || row.signal }} · {{ row.count }}
       </li>
     </ul>
     <h3 class="mt-6 font-semibold">Health alerts</h3>
-    <p v-if="!usage.healthAlerts.length" class="mt-2 text-sm text-studio-muted">
+    <p v-if="!usage.healthAlerts.length" class="mt-2 text-sm text-casepacket-muted">
       No spikes detected in this period.
     </p>
-    <ul v-else class="mt-2 divide-y divide-studio-rule">
+    <ul v-else class="mt-2 divide-y divide-casepacket-rule">
       <li
         v-for="alert in usage.healthAlerts"
         :key="alert.metric + alert.windowStart"

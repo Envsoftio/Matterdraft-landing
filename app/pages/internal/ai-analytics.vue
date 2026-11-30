@@ -2,7 +2,7 @@
 import { parseApiError } from '~/utils/api-error'
 
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('AI analytics', 'View reported MatterDraft AI activity.')
+usePrivatePageSeo('AI analytics', 'View reported CasePacket AI activity.')
 const days = ref('30')
 const { data, error, refresh, pending } = useDashboardFetch('/api/internal/ai-analytics', {
   query: computed(() => ({ days: days.value })),
@@ -13,7 +13,7 @@ const { data, error, refresh, pending } = useDashboardFetch('/api/internal/ai-an
   <NuxtLayout name="portal" title="AI analytics" :loading="pending && !data" :pending="pending">
     <div class="portal-content">
       <p v-if="error" class="portal-error" role="alert">{{ parseApiError(error).text }}</p>
-      <section v-if="data" class="border border-studio-rule p-4 sm:p-6">
+      <section v-if="data" class="border border-casepacket-rule p-4 sm:p-6">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <label class="text-sm">
             Report period

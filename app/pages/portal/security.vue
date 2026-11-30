@@ -4,7 +4,7 @@ import { authClient } from '~~/lib/auth-client'
 import { parseApiError } from '~/utils/api-error'
 
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Change password', 'Change the password for your MatterDraft Studio account.')
+usePrivatePageSeo('Change password', 'Change the password for your CasePacket account.')
 
 const {
   data: context,
@@ -63,7 +63,7 @@ async function changePassword() {
   <NuxtLayout
     name="portal"
     title="Change password"
-    description="Update the password you use to sign in to MatterDraft Studio."
+    description="Update the password you use to sign in to CasePacket."
     :loading="!context && !loadError"
   >
     <div class="portal-content customer-content">
@@ -126,7 +126,7 @@ async function changePassword() {
             :disabled="busy"
             required
           />
-          <p class="text-sm text-studio-muted">
+          <p class="text-sm text-casepacket-muted">
             Changing your password signs out your other portal sessions.
           </p>
           <p v-if="error" role="alert" class="portal-error">{{ error }}</p>

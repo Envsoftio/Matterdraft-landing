@@ -81,7 +81,7 @@ async function createOrganisation() {
   >
     <div v-if="data && !data.isStaff" class="portal-content customer-content">
       <div class="workspace-manager">
-        <div v-if="data.accounts.length" class="workspace-list divide-y divide-studio-rule">
+        <div v-if="data.accounts.length" class="workspace-list divide-y divide-casepacket-rule">
           <NuxtLink
             v-for="account in data.accounts"
             :key="account.id"
@@ -109,10 +109,12 @@ async function createOrganisation() {
             :aria-busy="busy"
             @submit.prevent="createOrganisation"
           >
-            <p class="text-studio-muted">Set up a workspace for your firm and invite colleagues.</p>
+            <p class="text-casepacket-muted">
+              Set up a workspace for your firm and invite colleagues.
+            </p>
             <div class="workspace-field">
               <label for="org-name" class="portal-label">Organisation name</label
-              ><StudioField
+              ><CasePacketField
                 ><input
                   id="org-name"
                   v-model="name"
@@ -122,7 +124,7 @@ async function createOrganisation() {
                   required
                   :readonly="busy || uncertain"
                   autocomplete="organization"
-              /></StudioField>
+              /></CasePacketField>
             </div>
             <p v-if="error" class="portal-error" role="alert">{{ error }}</p>
             <div class="workspace-create-actions">

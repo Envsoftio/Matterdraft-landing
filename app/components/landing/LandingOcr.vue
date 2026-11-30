@@ -15,7 +15,7 @@ function run() {
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 <template>
-  <section id="ocr" class="studio-section ocr-section-new">
+  <section id="ocr" class="casepacket-section ocr-section-new">
     <div class="frame">
       <SectionHeading v-bind="featureHeadings.ocr" />
       <div class="two-col ocr-grid" data-enter>

@@ -178,41 +178,41 @@ function toggleDownloads(model: AdminAiModel) {
 
     <section
       v-if="editor"
-      class="mt-6 border border-studio-rule p-4 sm:p-6"
+      class="mt-6 border border-casepacket-rule p-4 sm:p-6"
       aria-labelledby="ai-model-form-heading"
     >
       <h3 id="ai-model-form-heading" ref="formTitle" tabindex="-1" class="text-lg font-semibold">
         {{ editor.version === undefined ? 'Add model' : 'Edit model' }}
       </h3>
-      <p v-if="editor.tier" class="mt-1 text-sm text-studio-muted">
+      <p v-if="editor.tier" class="mt-1 text-sm text-casepacket-muted">
         Artifact edits are saved as a draft. Desktop downloads use the approved artifact.
       </p>
       <form class="mt-4 grid gap-4 sm:grid-cols-2" @submit.prevent="save">
         <div>
           <label class="portal-label" for="ai-model-edit-name">Model name</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-name"
               v-model="editor.name"
               class="portal-input"
               required
               maxlength="80"
-          /></StudioField>
+          /></CasePacketField>
         </div>
         <div>
           <label class="portal-label" for="ai-model-edit-mode">Mode</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-mode"
               v-model="editor.mode"
               class="portal-input"
               required
               maxlength="40"
-          /></StudioField>
+          /></CasePacketField>
         </div>
         <div v-if="editor.version === undefined" class="sm:col-span-2">
           <label class="portal-label" for="ai-model-edit-id">Model ID</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-id"
               v-model="editor.id"
@@ -221,14 +221,14 @@ function toggleDownloads(model: AdminAiModel) {
               maxlength="80"
               pattern="[a-z0-9]+(?:[.\-][a-z0-9]+)*"
               aria-describedby="ai-model-id-help"
-          /></StudioField>
-          <p id="ai-model-id-help" class="mt-1 text-sm text-studio-muted">
+          /></CasePacketField>
+          <p id="ai-model-id-help" class="mt-1 text-sm text-casepacket-muted">
             Use lowercase letters, numbers, dots or hyphens. The ID is fixed after saving.
           </p>
         </div>
         <div class="sm:col-span-2">
           <label class="portal-label" for="ai-model-edit-url">GGUF artifact URL</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-url"
               :value="editor.artifact.url"
@@ -239,8 +239,8 @@ function toggleDownloads(model: AdminAiModel) {
               :readonly="fetchingMetadata"
               aria-describedby="ai-model-url-help"
               @input="editArtifactUrl"
-          /></StudioField>
-          <p id="ai-model-url-help" class="mt-1 text-sm text-studio-muted">
+          /></CasePacketField>
+          <p id="ai-model-url-help" class="mt-1 text-sm text-casepacket-muted">
             Paste a public Hugging Face GGUF link to fill in its metadata.
           </p>
           <div class="mt-2 flex flex-wrap items-center gap-3">
@@ -252,7 +252,7 @@ function toggleDownloads(model: AdminAiModel) {
             >
               {{ fetchingMetadata ? 'Fetching metadata…' : 'Fetch metadata' }}
             </button>
-            <p v-if="metadataNotice" class="text-sm text-studio-muted" role="status">
+            <p v-if="metadataNotice" class="text-sm text-casepacket-muted" role="status">
               {{ metadataNotice }}
             </p>
           </div>
@@ -262,7 +262,7 @@ function toggleDownloads(model: AdminAiModel) {
         </div>
         <div>
           <label class="portal-label" for="ai-model-edit-revision">Artifact revision</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-revision"
               v-model="editor.artifact.revision"
@@ -270,11 +270,11 @@ function toggleDownloads(model: AdminAiModel) {
               required
               maxlength="100"
               :readonly="fetchingMetadata"
-          /></StudioField>
+          /></CasePacketField>
         </div>
         <div>
           <label class="portal-label" for="ai-model-edit-bytes">Download size in bytes</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-bytes"
               v-model.number="editor.artifact.bytes"
@@ -284,11 +284,11 @@ function toggleDownloads(model: AdminAiModel) {
               step="1"
               required
               :readonly="fetchingMetadata"
-          /></StudioField>
+          /></CasePacketField>
         </div>
         <div>
           <label class="portal-label" for="ai-model-edit-sha256">SHA-256</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-sha256"
               v-model="editor.artifact.sha256"
@@ -297,11 +297,11 @@ function toggleDownloads(model: AdminAiModel) {
               maxlength="64"
               pattern="[0-9a-fA-F]{64}"
               :readonly="fetchingMetadata"
-          /></StudioField>
+          /></CasePacketField>
         </div>
         <div>
           <label class="portal-label" for="ai-model-edit-license">Licence</label>
-          <StudioField
+          <CasePacketField
             ><input
               id="ai-model-edit-license"
               v-model="editor.artifact.license"
@@ -309,7 +309,7 @@ function toggleDownloads(model: AdminAiModel) {
               required
               maxlength="80"
               :readonly="fetchingMetadata"
-          /></StudioField>
+          /></CasePacketField>
         </div>
         <p v-if="problem" class="portal-error sm:col-span-2" role="alert">{{ problem }}</p>
         <div class="flex flex-wrap gap-3 sm:col-span-2">
@@ -329,25 +329,25 @@ function toggleDownloads(model: AdminAiModel) {
     </section>
 
     <p
-      class="mt-6 hidden gap-4 border-b border-studio-rule pb-3 text-sm font-semibold text-studio-muted lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_13rem]"
+      class="mt-6 hidden gap-4 border-b border-casepacket-rule pb-3 text-sm font-semibold text-casepacket-muted lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_13rem]"
       aria-hidden="true"
     >
       <span>Model</span><span>Download size</span><span>Availability</span><span>Actions</span>
     </p>
-    <ul class="divide-y divide-studio-rule">
+    <ul class="divide-y divide-casepacket-rule">
       <li v-for="model in models" :key="model.id" class="py-4">
         <div
           class="grid items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_13rem] lg:gap-4"
         >
           <div class="min-w-0">
             <h3 class="font-semibold break-words">{{ model.mode }}</h3>
-            <p class="text-sm break-words text-studio-muted">{{ model.name }}</p>
+            <p class="text-sm break-words text-casepacket-muted">{{ model.name }}</p>
           </div>
           <div class="text-sm">
             <p>
               {{ ((model.publishedArtifact?.bytes ?? model.artifact.bytes) / 1e9).toFixed(2) }} GB
             </p>
-            <p v-if="model.minimumRamGiB" class="text-studio-muted">
+            <p v-if="model.minimumRamGiB" class="text-casepacket-muted">
               {{ model.minimumRamGiB }} GiB RAM minimum
             </p>
           </div>
@@ -425,7 +425,7 @@ function toggleDownloads(model: AdminAiModel) {
         </details>
       </li>
     </ul>
-    <p class="mt-3 text-sm text-studio-muted">
+    <p class="mt-3 text-sm text-casepacket-muted">
       Disabling downloads pauses new downloads. People can continue using an installed model.
     </p>
   </section>

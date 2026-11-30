@@ -6,8 +6,8 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@libsql/client'
 
-const origin = process.env.PORTAL_CHECK_URL || 'http://127.0.0.1:3012'
-const database = process.env.PORTAL_CHECK_DATABASE || ''
+const origin = process.env.CASEPACKET_PORTAL_CHECK_URL || 'http://127.0.0.1:3012'
+const database = process.env.CASEPACKET_PORTAL_CHECK_DATABASE || ''
 assert.equal(new URL(origin).hostname, '127.0.0.1', 'Only a loopback server is permitted')
 assert.match(database, /^file:\/private\/tmp\/.+\.db$/, 'Use a disposable /private/tmp database')
 const db = createClient({ url: database })
@@ -21,15 +21,15 @@ const browser = await chromium.launch({
   ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}),
 })
 const run = randomUUID().slice(0, 8)
-const directory = resolve('/private/tmp', `matterdraft-portal-${run}`)
+const directory = resolve('/private/tmp', `casepacket-portal-${run}`)
 await mkdir(directory, { mode: 0o700 })
 const password = `Disposable-${randomUUID()}!`
 const evidence = []
 const errorRequestIds = []
 const browserErrors = []
 const sensitiveTokens = []
-const initialLog = process.env.PORTAL_CHECK_LOG
-  ? await readFile(process.env.PORTAL_CHECK_LOG, 'utf8')
+const initialLog = process.env.CASEPACKET_PORTAL_CHECK_LOG
+  ? await readFile(process.env.CASEPACKET_PORTAL_CHECK_LOG, 'utf8')
   : ''
 const note = (name) => {
   evidence.push(name)
@@ -212,7 +212,7 @@ async function desktopSignIn(
     await person.page.goto(next.href)
     await hydrated(person.page)
     await person.page
-      .getByText('Sign in with your dashboard account to open the MatterDraft desktop app.')
+      .getByText('Sign in with your dashboard account to open the CasePacket desktop app.')
       .waitFor()
     await person.page.getByLabel('Email address', { exact: true }).fill(person.email)
     await person.page.getByLabel('Password', { exact: true }).fill(password)
@@ -366,7 +366,7 @@ try {
     { timeout: 5000 },
   )
   const catalog = await api(owner, installerApi)
-  if (process.env.PORTAL_CHECK_INSTALLERS === '1') {
+  if (process.env.CASEPACKET_PORTAL_CHECK_INSTALLERS === '1') {
     const sample = { platform: 'macos-arm64', version: '0.1.1', releaseTag: 'v0.1.1-unsigned.7' }
     assert.equal(catalog.installers.length, 4)
     assert.ok(catalog.installers.every((entry) => !Object.hasOwn(entry, 'asset')))
@@ -409,22 +409,22 @@ try {
       {
         label: 'Mac with Apple silicon',
         step: 'Open Anyway',
-        package: 'macOS-arm64-unsigned.dmg',
+        package: 'macOS-arm64.dmg',
       },
       {
         label: 'Mac with Intel',
         step: 'Open Anyway',
-        package: 'macOS-x64-unsigned.dmg',
+        package: 'macOS-x64.dmg',
       },
       {
         label: 'Windows 64-bit',
         step: 'Follow the installation wizard.',
-        package: 'Windows-x64-unsigned.exe',
+        package: 'Windows-x64.exe',
       },
       {
         label: 'Linux 64-bit',
         step: 'Allow the file to run as a program.',
-        package: 'Linux-x64-unsigned.AppImage',
+        package: 'Linux-x64.AppImage',
       },
     ]) {
       await owner.page.getByRole('radio', { name: fixture.label }).check()
@@ -434,9 +434,9 @@ try {
         owner.page.waitForEvent('download'),
         downloadButton.click(),
       ])
-      assert.equal(transfer.suggestedFilename(), `MatterDraft-Studio-0.1.1-${fixture.package}`)
+      assert.equal(transfer.suggestedFilename(), `CasePacket-0.1.1-${fixture.package}`)
       assert.equal(await readFile(await transfer.path(), 'utf8'), 'isolated GitHub release fixture')
-      const guideDialog = owner.page.getByRole('dialog', { name: 'Install MatterDraft Studio' })
+      const guideDialog = owner.page.getByRole('dialog', { name: 'Install CasePacket' })
       await guideDialog.getByText(fixture.step, { exact: true }).waitFor()
       await guideDialog
         .getByRole('status')
@@ -446,10 +446,8 @@ try {
         await guideDialog.getByText(/^xattr -dr com\.apple\.quarantine/).waitFor()
       }
       if (fixture.label === 'Windows 64-bit') {
-        assert.deepEqual(await guideDialog.locator('figcaption').allTextContents(), [
-          'Select More info.',
-          'Select Run anyway.',
-        ])
+        await guideDialog.getByText('Select More info.', { exact: true }).waitFor()
+        await guideDialog.getByText('Select Run anyway.', { exact: true }).waitFor()
       }
       await owner.page.keyboard.press('Escape')
       await guideDialog.waitFor({ state: 'hidden' })
@@ -482,9 +480,7 @@ try {
     note('Verified download authorization and the no-release state')
   }
   await owner.page.getByRole('link', { name: 'Back to Home' }).click()
-  await owner.page
-    .getByRole('heading', { name: 'Activate your trial in MatterDraft Studio' })
-    .waitFor()
+  await owner.page.getByRole('heading', { name: 'Activate your trial in CasePacket' }).waitFor()
   assert.equal(await owner.page.getByRole('button', { name: 'Start free trial' }).count(), 0)
   // The desktop activation path owns trial issuance. Seed its saved state for the portal views.
   const trialStartedAt = Date.now()
@@ -548,7 +544,7 @@ try {
   )
   assert.equal(
     await associate.page
-      .getByRole('heading', { name: 'Activate your trial in MatterDraft Studio' })
+      .getByRole('heading', { name: 'Activate your trial in CasePacket' })
       .count(),
     0,
   )
@@ -771,7 +767,7 @@ try {
   await api(staff, installerApi, 'GET', undefined, 403)
   await api(staff, installerApi, 'POST', {}, 403)
   const downloadHistory = await api(staff, '/api/internal/downloads')
-  if (process.env.PORTAL_CHECK_INSTALLERS === '1') {
+  if (process.env.CASEPACKET_PORTAL_CHECK_INSTALLERS === '1') {
     const recorded = downloadHistory.downloads.find(
       (entry) => entry.userId === owner.id && entry.platform === 'windows-x64',
     )
@@ -1196,8 +1192,10 @@ try {
       'ALTER TABLE support_message_verification_unavailable RENAME TO support_message',
     )
   }
-  if (process.env.PORTAL_CHECK_LOG) {
-    const log = (await readFile(process.env.PORTAL_CHECK_LOG, 'utf8')).slice(initialLog.length)
+  if (process.env.CASEPACKET_PORTAL_CHECK_LOG) {
+    const log = (await readFile(process.env.CASEPACKET_PORTAL_CHECK_LOG, 'utf8')).slice(
+      initialLog.length,
+    )
     assert.ok(!log.includes(marker), 'Ticket text leaked to runtime logs')
     assert.ok(!log.includes(password), 'Credential leaked to runtime logs')
     assert.ok(

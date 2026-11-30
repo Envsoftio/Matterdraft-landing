@@ -19,7 +19,7 @@ const roles = [
   'Other',
 ]
 const endpoint = '/.netlify/functions/early-access'
-const initiallyEnabled = useRuntimeConfig().public.earlyAccessEnabled
+const initiallyEnabled = useRuntimeConfig().public.casepacket.earlyAccessEnabled
 const { data: availability } = useFetch<{ enabled: boolean }>(endpoint, { server: false, retry: 0 })
 const enabled = computed(() => availability.value?.enabled ?? initiallyEnabled)
 const form = reactive({
@@ -64,12 +64,12 @@ async function submitEarlyAccess() {
 <template>
   <section
     id="early-access"
-    class="studio-section alt signup-section"
+    class="casepacket-section alt signup-section"
     aria-labelledby="early-access-title"
   >
     <div class="signup-inner">
       <div class="signup-copy" data-enter>
-        <h2 id="early-access-title">Get early access to MatterDraft</h2>
+        <h2 id="early-access-title">Get early access to CasePacket</h2>
         <p>Join the list for launch updates and an invitation when access opens.</p>
         <div class="signup-benefit">
           <span class="icon-tile" aria-hidden="true"><Star /></span>
@@ -131,7 +131,7 @@ async function submitEarlyAccess() {
 
               <FieldRoot v-animate-change="form.role" name="role" :disabled="pending">
                 <FieldLabel for="early-access-role">Your role <span>(optional)</span></FieldLabel>
-                <StudioSelect
+                <CasePacketSelect
                   id="early-access-role"
                   v-model="form.role"
                   clearable
@@ -144,7 +144,7 @@ async function submitEarlyAccess() {
                 <FieldLabel for="early-access-platform"
                   >Preferred platform <span>(optional)</span></FieldLabel
                 >
-                <StudioSelect
+                <CasePacketSelect
                   id="early-access-platform"
                   v-model="form.platform"
                   clearable
@@ -165,7 +165,7 @@ async function submitEarlyAccess() {
               </CheckboxRoot>
               <div>
                 <FieldLabel for="early-access-consent">
-                  I agree to receive emails about MatterDraft early access and launch.
+                  I agree to receive emails about CasePacket early access and launch.
                 </FieldLabel>
                 <FieldDescription class="signup-privacy">
                   <NuxtLink to="/privacy">Privacy policy</NuxtLink>

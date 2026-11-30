@@ -6,10 +6,10 @@ const props = defineProps<{ title: string; description: string; slug: string; ht
 
 // Find the markdown path from site config
 const legalDoc = site.legalDocuments.find((d) => d.slug === props.slug)
-const markdownPath = legalDoc?.markdownPath || ('/' + props.slug + '.md')
+const markdownPath = legalDoc?.markdownPath || '/' + props.slug + '.md'
 
 useSiteSeo({
-  title: `${props.title} | MatterDraft Studio`,
+  title: `${props.title} | CasePacket`,
   description: props.description,
   path: '/' + props.slug,
   markdownPath: markdownPath,
@@ -26,7 +26,7 @@ useSiteSeo({
           to="/"
           :prefetch="false"
           class="flex items-center gap-3 text-ink"
-          aria-label="MatterDraft Studio home"
+          aria-label="CasePacket home"
         >
           <BrandLogo class="policy-logo" />
         </NuxtLink>
@@ -44,9 +44,7 @@ useSiteSeo({
       </div>
     </header>
     <main id="policy-content" class="mx-auto max-w-4xl px-6 py-14 sm:py-20 flex-1 w-full">
-      <p class="mb-4 text-xs font-semibold tracking-[0.18em] text-brand uppercase">
-        MatterDraft Studio
-      </p>
+      <p class="mb-4 text-xs font-semibold tracking-[0.18em] text-brand uppercase">CasePacket</p>
       <h1 class="max-w-3xl text-4xl leading-tight font-medium tracking-tight text-ink sm:text-5xl">
         {{ title }}
       </h1>

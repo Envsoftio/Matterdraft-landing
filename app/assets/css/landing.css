@@ -1,4 +1,4 @@
-/* Approved MatterDraft landing styles. Imported after Tailwind in main.css.
+/* Approved CasePacket landing styles. Imported after Tailwind in main.css.
    Shared primitives use Tailwind @apply; illustration and responsive rules preserve
    the approved product design. The Plus Jakarta Sans webfont is provided by main.css. */
 
@@ -3987,7 +3987,7 @@ dialog[open] {
   }
 }
 
-/* MatterDraft legal workflow — expanded product design system */
+/* CasePacket legal workflow — expanded product design system */
 
 :root {
   --navy: #061a39;
@@ -9431,7 +9431,7 @@ dialog[open] {
   height: 18px;
 }
 
-/* MatterDraft / premium hero. All rules belong to this hero and its enlarged product illustration. */
+/* CasePacket / premium hero. All rules belong to this hero and its enlarged product illustration. */
 
 .v2-hero.mdh-hero {
   position: relative;

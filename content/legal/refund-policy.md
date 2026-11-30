@@ -1,9 +1,10 @@
-# MatterDraft Studio — Refund and Cancellation Policy
+# CasePacket — Refund and Cancellation Policy
 
 **Effective date:** 19 November 2026\
 **Last updated:** 19 November 2026
 
-This policy applies to purchases of MatterDraft Studio from Envsoft Solutions LLP, based in India. The website does not currently accept payments. Early-access registration is free.
+This policy applies to purchases of CasePacket from Envsoft Solutions LLP, based in India. The website does not
+currently accept payments. Early-access registration is free.
 
 ## Change-of-mind refunds
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Support ticket', 'View and reply to a ticket for your MatterDraft account.')
+usePrivatePageSeo('Support ticket', 'View and reply to a ticket for your CasePacket account.')
 const route = useRoute()
 const accountId = computed(() => String(route.params.accountId))
 const ticketId = computed(() => String(route.params.ticketId))

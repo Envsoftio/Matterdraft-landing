@@ -1,4 +1,5 @@
 import type { Client } from '@libsql/client'
+import { casePacketEnv } from './casepacket-env.mjs'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -32,7 +33,7 @@ export function reportingRetentionWrites(now: number, aggregateDays: number) {
 }
 
 export function configuredAggregateRetention() {
-  const configured = Number(process.env.MATTERDRAFT_AI_AGGREGATE_RETENTION_DAYS)
+  const configured = Number(casePacketEnv('AI_AGGREGATE_RETENTION_DAYS'))
   return Number.isInteger(configured) && configured >= 1 && configured <= 365 ? configured : 90
 }
 

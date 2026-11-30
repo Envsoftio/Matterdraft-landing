@@ -5,11 +5,11 @@ import site from '~~/content/site.json'
 defineProps<{ policy?: boolean }>()
 </script>
 <template>
-  <footer class="studio-footer">
+  <footer class="casepacket-footer">
     <div class="frame">
       <div class="footer-columns">
         <div>
-          <NuxtLink :to="policy ? '/' : '/#top'" aria-label="MatterDraft Studio home"
+          <NuxtLink :to="policy ? '/' : '/#top'" aria-label="CasePacket home"
             ><BrandLogo
           /></NuxtLink>
           <p>Prepare case files and indexed court bundles on your own computer.</p>
@@ -47,7 +47,7 @@ defineProps<{ policy?: boolean }>()
       <div class="footer-baseline">
         <span>Built in India for legal teams</span>
         <span>
-          MatterDraft Studio{{ ' ' }}
+          CasePacket{{ ' ' }}
           <span aria-hidden="true" class="mx-2 align-middle text-2xl leading-none font-bold"
             >·</span
           >

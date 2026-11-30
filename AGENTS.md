@@ -1,4 +1,8 @@
-# MatterDraft naming and product copy
+# CasePacket naming and product copy
+
+- Use **CasePacket** for product copy and project packages. Treat the public domain, OAuth callback and claims,
+  published asset names and crypto bindings as compatibility contracts. See `docs/portal-setup.md` for the release order
+  and configuration names.
 
 - Name application-owned tables, columns, API fields, functions, and variables for the business record or action they represent: customer accounts, account memberships, organisation invitations, ownership transfers, staff access, and audit events. Avoid names borrowed from PRD sections, delivery phases, or UI containers such as `portal_*` for persisted records.
 - Use names imposed by Better Auth, OAuth, Nuxt, and other integrated libraries only at their integration boundaries. Do not rename a vendor-owned schema or protocol field to satisfy an internal naming preference.

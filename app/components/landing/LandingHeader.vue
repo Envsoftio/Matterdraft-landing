@@ -54,10 +54,10 @@ onBeforeUnmount(() => {
 
 <template>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="studio-header">
+  <header class="casepacket-header">
     <div class="frame header-inner">
-      <a href="#top" aria-label="MatterDraft Studio home"><BrandLogo /></a>
-      <nav aria-label="Main navigation" class="studio-nav">
+      <a href="#top" aria-label="CasePacket home"><BrandLogo /></a>
+      <nav aria-label="Main navigation" class="casepacket-nav">
         <a
           v-for="[name, href] in links"
           :key="href"
@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
               align="end"
               :side-offset="8"
               :collision-padding="16"
-              class="studio-options landing-mobile-nav"
+              class="casepacket-options landing-mobile-nav"
             >
               <DropdownMenuItem
                 v-for="([name, href], index) in links"
@@ -101,7 +101,7 @@ onBeforeUnmount(() => {
                 as-child
               >
                 <a
-                  class="studio-option"
+                  class="casepacket-option"
                   :href="href"
                   :aria-current="current === href ? 'location' : undefined"
                   @click="current = href"
@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
               </DropdownMenuItem>
               <DropdownMenuSeparator class="menu-divider" />
               <DropdownMenuItem as-child>
-                <NuxtLink to="/portal" class="studio-option">
+                <NuxtLink to="/portal" class="casepacket-option">
                   Account portal
                   <ArrowUpRight :size="14" />
                 </NuxtLink>

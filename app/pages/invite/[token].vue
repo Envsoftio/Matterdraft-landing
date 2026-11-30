@@ -3,7 +3,7 @@ import { parseApiError } from '~/utils/api-error'
 definePageMeta({ layout: false, pageTransition: false })
 usePrivatePageSeo(
   'Organisation invitation',
-  'Review an invitation to join a MatterDraft organisation or accept ownership.',
+  'Review an invitation to join a CasePacket organisation or accept ownership.',
 )
 const route = useRoute()
 const token = String(route.params.token)
@@ -68,10 +68,10 @@ async function accept() {
       <template v-if="data"
         ><div class="portal-detail">
           <h2 class="font-heading text-xl font-semibold">{{ data.accountName }}</h2>
-          <p class="mt-3 text-sm text-studio-muted">
+          <p class="mt-3 text-sm text-casepacket-muted">
             Sent to {{ data.inviteeEmail }} · {{ data.invitedRole.replace('_', ' ') }} role
           </p>
-          <p class="mt-2 text-sm text-studio-muted">
+          <p class="mt-2 text-sm text-casepacket-muted">
             Expires <NuxtTime :datetime="data.expiresAt" date-style="short" time-style="medium" />
           </p>
           <p v-if="data.invitationType === 'transfer'" class="mt-5 text-sm">

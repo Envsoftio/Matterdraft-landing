@@ -3,7 +3,7 @@ import { authClient } from '~~/lib/auth-client'
 definePageMeta({ layout: false })
 usePrivatePageSeo(
   'Connect desktop app',
-  'Review the desktop app’s request to connect to your MatterDraft account.',
+  'Review the desktop app’s request to connect to your CasePacket account.',
 )
 const route = useRoute()
 const { data: request, error: loadError } = await useFetch('/api/portal/oauth-request', {
@@ -43,7 +43,7 @@ async function decide(accept: boolean) {
     </p>
     <template v-else-if="request">
       <p class="portal-auth-intro">
-        {{ request.clientName }} is asking to connect to your MatterDraft account.
+        {{ request.clientName }} is asking to connect to your CasePacket account.
       </p>
       <div class="portal-detail mt-8 space-y-4">
         <div>
@@ -53,8 +53,8 @@ async function decide(accept: boolean) {
           <span>Requested access</span><strong>{{ accessDescription }}</strong>
         </div>
       </div>
-      <p class="mt-6 text-sm leading-6 text-studio-muted">
-        Continue only if you started this request in the MatterDraft desktop app.
+      <p class="mt-6 text-sm leading-6 text-casepacket-muted">
+        Continue only if you started this request in the CasePacket desktop app.
       </p>
       <p v-if="actionError" role="alert" class="portal-error mt-5">{{ actionError }}</p>
       <div class="mt-8 flex gap-3">

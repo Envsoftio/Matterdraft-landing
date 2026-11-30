@@ -60,11 +60,12 @@ test('indexing defaults to on and preview flags remain explicit', () => {
   assert.equal(resolveSiteConfig({}).indexable, true)
   assert.equal(resolveSiteConfig({ CONTEXT: 'deploy-preview' }).indexable, false)
   assert.equal(
-    resolveSiteConfig({ CONTEXT: 'branch-deploy', NUXT_PUBLIC_INDEXABLE: 'true' }).indexable,
+    resolveSiteConfig({ CONTEXT: 'branch-deploy', CASEPACKET_INDEXABLE: 'true' }).indexable,
     true,
   )
   assert.equal(resolveSiteConfig({ INDEXABLE: 'false' }).indexable, false)
   assert.throws(() => resolveSiteConfig({ INDEXABLE: 'perhaps' }), /true or false/)
+  assert.throws(() => resolveSiteConfig({ CASEPACKET_INDEXABLE: 'perhaps' }), /true or false/)
   assert.throws(
     () =>
       resolveSiteConfig({
@@ -73,36 +74,47 @@ test('indexing defaults to on and preview flags remain explicit', () => {
       }),
     /must agree/,
   )
+  const configured = resolveSiteConfig({
+    INDEXABLE: 'true',
+    NUXT_PUBLIC_INDEXABLE: 'true',
+    CASEPACKET_INDEXABLE: 'false',
+    NUXT_PUBLIC_SITE_URL: 'https://legacy.example',
+    CASEPACKET_SITE_URL: 'https://current.example',
+  })
+  assert.equal(configured.indexable, false)
+  assert.equal(configured.siteUrl, 'https://current.example')
 })
 
 test('early access opens only with a valid webhook destination and shared secret', () => {
   assert.equal(resolveSiteConfig({}).earlyAccessEnabled, false)
   assert.equal(
     resolveSiteConfig({
-      EARLY_ACCESS_GOOGLE_SHEETS_URL: 'https://script.google.com/macros/s/id/exec',
+      CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL: 'https://script.google.com/macros/s/id/exec',
     }).earlyAccessEnabled,
     false,
   )
   const settings = {
-    EARLY_ACCESS_GOOGLE_SHEETS_URL: 'https://script.google.com/macros/s/id/exec',
-    EARLY_ACCESS_GOOGLE_SHEETS_SECRET: 'x'.repeat(32),
+    CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL: 'https://script.google.com/macros/s/id/exec',
+    CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET: 'x'.repeat(32),
   }
   assert.equal(resolveSiteConfig(settings).earlyAccessEnabled, true)
   assert.equal(
-    resolveSiteConfig({ ...settings, EARLY_ACCESS_GOOGLE_SHEETS_SECRET: 'short' })
+    resolveSiteConfig({ ...settings, CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET: 'short' })
       .earlyAccessEnabled,
     false,
   )
   assert.equal(
-    resolveSiteConfig({ ...settings, EARLY_ACCESS_GOOGLE_SHEETS_URL: 'https://example.test/' })
-      .earlyAccessEnabled,
+    resolveSiteConfig({
+      ...settings,
+      CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL: 'https://example.test/',
+    }).earlyAccessEnabled,
     false,
   )
 })
 
 test('preview builds advertise no sitemap and contain no indexable sitemap URLs', () => {
   const config = resolveSiteConfig({
-    NUXT_PUBLIC_SITE_URL: 'https://preview.example.com',
+    CASEPACKET_SITE_URL: 'https://preview.example.com',
     INDEXABLE: 'false',
   })
   assert.equal(renderRobots(config), 'User-agent: *\nDisallow: /\n')
@@ -110,7 +122,7 @@ test('preview builds advertise no sitemap and contain no indexable sitemap URLs'
 })
 
 test('published policies appear in discovery without listing private routes', () => {
-  const config = resolveSiteConfig({ NUXT_PUBLIC_SITE_URL: 'https://example.com' })
+  const config = resolveSiteConfig({ CASEPACKET_SITE_URL: 'https://example.com' })
   const robots = renderRobots(config)
   for (const group of ['User-agent: *', 'User-agent: OAI-SearchBot']) {
     const rules = robots.split('\n\n').find((section) => section.startsWith(group + '\n'))
@@ -138,7 +150,7 @@ test('published policies appear in discovery without listing private routes', ()
 })
 
 test('discovery headers scope public links, private pages and preview indexing', () => {
-  const config = resolveSiteConfig({ NUXT_PUBLIC_SITE_URL: 'https://example.com' })
+  const config = resolveSiteConfig({ CASEPACKET_SITE_URL: 'https://example.com' })
   const headers = discoveryHeaders(config)
   assert.match(headers['/'].Link, /<\/index\.md>.*<\/llms\.txt>/)
   assert.equal(headers['/index.md'].Link, '<https://example.com/>; rel="canonical"')
@@ -172,7 +184,7 @@ test('discovery headers scope public links, private pages and preview indexing',
 })
 
 test('sitemap paths use the configured origin and escape XML', () => {
-  const config = resolveSiteConfig({ NUXT_PUBLIC_SITE_URL: 'https://example.com' })
+  const config = resolveSiteConfig({ CASEPACKET_SITE_URL: 'https://example.com' })
   assert.match(renderSitemap(config, ['/a&b']), /\/a&amp;b<\/loc>/)
   assert.equal(escapeXml('&<>\"\''), '&amp;&lt;&gt;&quot;&apos;')
   // Sitemap now includes lastmod for policy pages
@@ -184,7 +196,7 @@ test('sitemap paths use the configured origin and escape XML', () => {
 })
 
 test('legal preparation removes the duplicated title and rejects unpublished material', () => {
-  const heading = '# MatterDraft Studio — Privacy Policy\n\n'
+  const heading = '# CasePacket — Privacy Policy\n\n'
   assert.equal(
     prepareLegalMarkdown(heading + '## Scope\nPolicy content.'),
     '## Scope\nPolicy content.\n',
@@ -202,7 +214,7 @@ test('legal preparation removes the duplicated title and rejects unpublished mat
 })
 
 async function createFixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'matterdraft-seo-'))
+  const root = await mkdtemp(join(tmpdir(), 'casepacket-seo-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   await mkdir(join(root, 'content/legal'), { recursive: true })
   const facts = await readFile(join(PROJECT_ROOT, 'content/site.json'), 'utf8')
@@ -211,7 +223,7 @@ async function createFixture(t) {
     await writeFile(
       join(root, 'content/legal', slug + '.md'),
       [
-        '# MatterDraft Studio — ' + slug,
+        '# CasePacket — ' + slug,
         '',
         'Operator: Example Operator',
         '',

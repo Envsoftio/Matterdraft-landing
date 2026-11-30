@@ -17,11 +17,12 @@ function request(body = validBody) {
 }
 
 test('early access rejects invalid input before contacting the Sheet', async () => {
-  const originalUrl = process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL
-  const originalSecret = process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET
+  const originalUrl = process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL
+  const originalSecret = process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET
   const originalFetch = globalThis.fetch
-  process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL = 'https://script.google.com/macros/s/test-id/exec'
-  process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET = 'a'.repeat(32)
+  process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL =
+    'https://script.google.com/macros/s/test-id/exec'
+  process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET = 'a'.repeat(32)
   globalThis.fetch = () => {
     throw new Error('Unexpected webhook call')
   }
@@ -36,24 +37,26 @@ test('early access rejects invalid input before contacting the Sheet', async () 
     assert.equal(availability.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await availability.json(), { enabled: true })
     assert.equal((await earlyAccess(new Request(endpoint, { method: 'PUT' }))).status, 405)
-    delete process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL
+    delete process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL
     assert.deepEqual(await (await earlyAccess(new Request(endpoint))).json(), { enabled: false })
     assert.equal((await earlyAccess(request())).status, 503)
   } finally {
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL
-    else process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL = originalUrl
-    if (originalSecret === undefined) delete process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET
-    else process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET = originalSecret
+    if (originalUrl === undefined) delete process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL
+    else process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL = originalUrl
+    if (originalSecret === undefined)
+      delete process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET
+    else process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET = originalSecret
   }
 })
 
 test('early access reports success only after the webhook confirms a write', async () => {
-  const originalUrl = process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL
-  const originalSecret = process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET
+  const originalUrl = process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL
+  const originalSecret = process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET
   const originalFetch = globalThis.fetch
-  process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL = 'https://script.google.com/macros/s/test-id/exec'
-  process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET = 'b'.repeat(32)
+  process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL =
+    'https://script.google.com/macros/s/test-id/exec'
+  process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET = 'b'.repeat(32)
   let sent
   globalThis.fetch = async (_url, options) => {
     sent = JSON.parse(options.body)
@@ -71,9 +74,10 @@ test('early access reports success only after the webhook confirms a write', asy
     assert.equal((await failed.json()).success, false)
   } finally {
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL
-    else process.env.EARLY_ACCESS_GOOGLE_SHEETS_URL = originalUrl
-    if (originalSecret === undefined) delete process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET
-    else process.env.EARLY_ACCESS_GOOGLE_SHEETS_SECRET = originalSecret
+    if (originalUrl === undefined) delete process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL
+    else process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL = originalUrl
+    if (originalSecret === undefined)
+      delete process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET
+    else process.env.CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET = originalSecret
   }
 })

@@ -1,5 +1,6 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import { assetRedirects, assetRedirectStatus } from './asset-redirects.mjs'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -93,6 +94,12 @@ for (const [route, headers] of Object.entries(seoHeaders)) {
   )
 }
 await writeFile(join(destination, '_headers'), `${headerLines.join('\n')}\n`)
+await writeFile(
+  join(destination, '_redirects'),
+  Object.entries(assetRedirects)
+    .map(([from, to]) => `${from} ${to} ${assetRedirectStatus}\n`)
+    .join(''),
+)
 await mkdir(join(root, 'deploy'), { recursive: true })
 await writeFile(
   join(root, 'deploy/headers.json'),

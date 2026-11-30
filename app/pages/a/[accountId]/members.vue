@@ -177,9 +177,9 @@ const assignable = computed(() =>
         <div class="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_310px]">
           <section class="min-w-0">
             <h2 class="font-heading text-xl font-semibold">Current members</h2>
-            <div class="mt-4 overflow-x-auto border-y border-studio-rule">
+            <div class="mt-4 overflow-x-auto border-y border-casepacket-rule">
               <table class="w-full min-w-[550px] text-left text-sm">
-                <thead class="bg-studio-tint text-studio-muted">
+                <thead class="bg-casepacket-tint text-casepacket-muted">
                   <tr>
                     <th class="p-3">Member</th>
                     <th class="p-3">Role</th>
@@ -191,11 +191,11 @@ const assignable = computed(() =>
                   <tr
                     v-for="member in data.members"
                     :key="member.user_id"
-                    class="border-t border-studio-rule"
+                    class="border-t border-casepacket-rule"
                   >
                     <td class="p-3">
                       <strong class="block">{{ member.name }}</strong><span
-                        class="text-studio-muted"
+                        class="text-casepacket-muted"
                         >{{ member.email }}</span
                       >
                     </td>
@@ -212,17 +212,17 @@ const assignable = computed(() =>
             </div>
             <section class="mt-12">
               <h2 class="font-heading text-xl font-semibold">Pending invitations</h2>
-              <div v-if="!data.invitations.length" class="mt-4 text-sm text-studio-muted">
+              <div v-if="!data.invitations.length" class="mt-4 text-sm text-casepacket-muted">
                 No pending invitations.
               </div>
               <div
                 v-for="invitation in data.invitations"
                 :key="invitation.id"
-                class="flex flex-wrap items-center justify-between gap-3 border-b border-studio-rule py-4 text-sm"
+                class="flex flex-wrap items-center justify-between gap-3 border-b border-casepacket-rule py-4 text-sm"
               >
                 <span
                   ><strong class="block">{{ invitation.invitee_email }}</strong
-                  ><span class="text-studio-muted"
+                  ><span class="text-casepacket-muted"
                     >{{
                       invitation.invitation_type === 'transfer'
                         ? 'Ownership transfer'
@@ -247,21 +247,21 @@ const assignable = computed(() =>
             <form class="portal-detail" @submit.prevent="invite">
               <h2 class="font-heading text-lg font-semibold">Invite member</h2>
               <label for="invite-email" class="portal-label mt-5">Email address</label
-              ><StudioField
+              ><CasePacketField
                 ><input
                   id="invite-email"
                   v-model="email"
                   type="email"
                   class="portal-input"
-                  required /></StudioField
+                  required /></CasePacketField
               ><label for="invite-role" class="portal-label mt-5">Role</label
-              ><StudioSelect
+              ><CasePacketSelect
                 id="invite-role"
                 v-model="role"
                 class="portal-input"
                 :options="data.allowedInviteRoles"
               />
-              <p class="mt-4 text-xs leading-5 text-studio-muted">
+              <p class="mt-4 text-xs leading-5 text-casepacket-muted">
                 Invitations expire after seven days.
               </p>
               <button class="portal-button mt-5 w-full" :disabled="busy || uncertain">
@@ -274,10 +274,10 @@ const assignable = computed(() =>
           ><DialogPortal
             ><DialogOverlay class="fixed inset-0 z-50 bg-[#06152b]/50" /><DialogContent
               v-if="selected"
-              class="portal-member-dialog fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg bg-studio-surface text-studio-heading p-6 shadow-xl"
+              class="portal-member-dialog fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg bg-casepacket-surface text-casepacket-heading p-6 shadow-xl"
               ><DialogTitle class="font-heading text-xl font-semibold"
                 >Review {{ selected.name }}</DialogTitle
-              ><DialogDescription class="mt-2 text-sm text-studio-muted"
+              ><DialogDescription class="mt-2 text-sm text-casepacket-muted"
                 >Current role: {{ selected.role.replace('_', ' ') }}. Changes take effect
                 immediately.</DialogDescription
               >
@@ -286,7 +286,7 @@ const assignable = computed(() =>
                 Check current state</button
               ><template v-if="selected.role !== 'owner'"
                 ><label for="next-role" class="portal-label mt-6">New role</label
-                ><StudioSelect
+                ><CasePacketSelect
                   id="next-role"
                   v-model="nextRole"
                   class="portal-input"
@@ -304,7 +304,7 @@ const assignable = computed(() =>
                 class="mt-7 border-t pt-5"
               >
                 <h3 class="font-semibold">Transfer ownership</h3>
-                <p class="mt-2 text-sm text-studio-muted">
+                <p class="mt-2 text-sm text-casepacket-muted">
                   They become owner when they accept. You become an admin. Sign in again if
                   prompted.
                 </p>
@@ -317,11 +317,11 @@ const assignable = computed(() =>
                 </button>
               </div>
               <div class="mt-7 border-t pt-5">
-                <p class="text-sm text-studio-muted">
+                <p class="text-sm text-casepacket-muted">
                   Removing this member ends their access to the organisation.
                 </p>
                 <button
-                  class="mt-4 text-sm font-semibold text-studio-danger underline"
+                  class="mt-4 text-sm font-semibold text-casepacket-danger underline"
                   :disabled="busy || uncertain"
                   @click="removeMember"
                 >

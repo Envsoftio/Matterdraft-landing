@@ -4,7 +4,7 @@ import { authClient } from '~~/lib/auth-client'
 import { authReturnTo } from '~/utils/auth-return-to'
 
 definePageMeta({ layout: false })
-usePrivatePageSeo('Verify email', 'Verify the email address on your MatterDraft Studio account.')
+usePrivatePageSeo('Verify email', 'Verify the email address on your CasePacket account.')
 const route = useRoute()
 const router = useRouter()
 const email = ref(String(route.query.email || ''))

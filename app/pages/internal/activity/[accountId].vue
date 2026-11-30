@@ -2,7 +2,7 @@
 import { parseApiError } from '~/utils/api-error'
 
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Account activity', 'Review a MatterDraft customer account’s activity.')
+usePrivatePageSeo('Account activity', 'Review a CasePacket customer account’s activity.')
 
 const route = useRoute()
 const accountId = computed(() => String(route.params.accountId))
@@ -70,10 +70,10 @@ function goToPage(next: number) {
           <h2 id="activity-heading" class="font-heading text-xl font-semibold">
             Activity timeline
           </h2>
-          <p v-if="!data.events.length" class="mt-4 text-sm text-studio-muted">
+          <p v-if="!data.events.length" class="mt-4 text-sm text-casepacket-muted">
             No activity on this page.
           </p>
-          <ol v-else class="mt-4 divide-y divide-studio-rule border-y border-studio-rule">
+          <ol v-else class="mt-4 divide-y divide-casepacket-rule border-y border-casepacket-rule">
             <li
               v-for="event in data.events"
               :key="`${event.event}-${event.id}`"
@@ -81,7 +81,7 @@ function goToPage(next: number) {
             >
               <div class="min-w-0">
                 <p class="font-semibold">{{ descriptions[event.event] }}</p>
-                <p v-if="event.person" class="mt-1 break-words text-sm text-studio-muted">
+                <p v-if="event.person" class="mt-1 break-words text-sm text-casepacket-muted">
                   {{ event.person }}
                 </p>
                 <NuxtLink
@@ -93,7 +93,7 @@ function goToPage(next: number) {
                 </NuxtLink>
               </div>
               <NuxtTime
-                class="text-sm text-studio-muted"
+                class="text-sm text-casepacket-muted"
                 :datetime="event.createdAt"
                 date-style="medium"
                 time-style="short"
@@ -123,7 +123,7 @@ function goToPage(next: number) {
           </nav>
         </section>
       </template>
-      <p v-else-if="pending" role="status" class="mt-8 text-sm text-studio-muted">
+      <p v-else-if="pending" role="status" class="mt-8 text-sm text-casepacket-muted">
         Loading activity…
       </p>
     </div>

@@ -1,8 +1,12 @@
-# MatterDraft Studio — Nuxt landing page
+# CasePacket — Nuxt landing page
 
-A complete Nuxt and Tailwind implementation of the approved MatterDraft landing page, with responsive product illustrations, interactive workflow examples and separate policy routes. The delivery includes the editable source and a generated `dist/` directory for static hosting.
+The CasePacket website uses Nuxt and Tailwind. It includes the public landing page, legal policies and the customer and
+staff portal backed by Better Auth and Turso/libSQL. Netlify builds the server routes and scheduled functions. A
+separate `dist/` export is available for public static hosting.
 
-MatterDraft is in development for Windows and macOS. The website uses fictional matters and documents. Its interactions illustrate intended workflows; this project does not contain the desktop application, an OCR/PDF processing engine, a booking service, checkout or a document-upload backend.
+The public workflow demos use fictional matters and documents. The companion desktop app runs OCR and PDF processing.
+The portal handles sign-in, workspace membership, support, and desktop downloads. Razorpay checkout runs with test
+credentials when configured.
 
 ## Start locally
 
@@ -17,9 +21,10 @@ npm run dev
 
 Open the local URL printed by Nuxt, normally `http://localhost:3000`. The development server binds to `0.0.0.0`. The `predev` script refreshes generated content before Nuxt starts.
 
-To inspect the included production build:
+To build and inspect the public static site, run the following.
 
 ```sh
+npm run generate
 npm run preview
 ```
 
@@ -65,25 +70,28 @@ The product interfaces remain HTML/SVG illustrations with real controls. They ar
 
 ## Configuration
 
-Copy `.env.example` to `.env` to override the defaults, or provide the same variables in your build environment. For example, use `cp .env.example .env` in a POSIX shell or `Copy-Item .env.example .env` in PowerShell.
+For a new checkout, use `.env.example` to create a local `.env` or provide the variables in your build environment.
+Update existing settings in place using the deployment migration table.
 
-| Variable | Default | Effect |
-| --- | --- | --- |
-| `NUXT_PUBLIC_SITE_URL` | `https://matterdraft.legal` | The one origin used for canonical URLs, social URLs, sitemap entries and Markdown links. |
-| `NUXT_PUBLIC_INDEXABLE` | `true` in production, `false` on Netlify deploy previews and branch deploys | Controls indexing of the homepage and legal policies. Set to `false` for a non-indexable build on another host. |
-| `EARLY_ACCESS_GOOGLE_SHEETS_URL` | unset | Private Google Apps Script web app `/exec` URL, available to Netlify Functions and the build. |
-| `EARLY_ACCESS_GOOGLE_SHEETS_SECRET` | unset | Private shared secret, at least 32 characters, available to Netlify Functions and the build. |
+| Variable                                       | Default                                                                     | Effect                                                                                                          |
+|------------------------------------------------|-----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `CASEPACKET_SITE_URL`                          | `https://matterdraft.legal`                                                 | The one origin used for canonical URLs, social URLs, sitemap entries and Markdown links.                        |
+| `CASEPACKET_INDEXABLE`                         | `true` in production, `false` on Netlify deploy previews and branch deploys | Controls indexing of the homepage and legal policies. Set to `false` for a non-indexable build on another host. |
+| `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL`    | unset                                                                       | Private Google Apps Script web app `/exec` URL, available to Netlify Functions and the build.                   |
+| `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET` | unset                                                                       | Private shared secret, at least 32 characters, available to Netlify Functions and the build.                    |
 
 `scripts/site-config.mjs` validates the site URL as an absolute HTTPS origin. A trailing root slash is accepted and normalized; credentials, a path, query or fragment are rejected. This project is configured for the root of an origin, not a subdirectory deployment.
 
-The content generator and Nuxt configuration use the same settings loader. It reads `.env` through Node's `process.loadEnvFile` when the file exists. The `INDEXABLE` alias is also supported; if it and `NUXT_PUBLIC_INDEXABLE` are both set, their values must agree.
-
-**All `NUXT_PUBLIC_*` values are public.** Never put passwords or secret API keys in them.
+The content generator and Nuxt configuration resolve the same build settings. The loader reads `.env` when it exists,
+and `CASEPACKET_SITE_URL` and `CASEPACKET_INDEXABLE` take precedence over the earlier setting names. Nuxt exposes the
+resolved origin, indexing and early access availability in public runtime configuration. Keep secrets in the server
+environment. See the [portal rollout steps](docs/portal-setup.md#casepacket-rollout) for deployment aliases and database
+migration order.
 
 ### Desktop vault recovery
 
 Apply migration `0017_vault_recovery` before enabling account recovery. Set
-`DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY` in the portal secret store to a dedicated 32-byte
+`CASEPACKET_DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY` in the portal secret store to a dedicated 32-byte
 hexadecimal secret. Generate it with `openssl rand -hex 32` and keep a secure backup
 separate from the database. Existing ciphertext requires this secret, so retain it
 until records have been re-encrypted during a key rotation.
@@ -113,7 +121,9 @@ Deploy the regenerated `dist/` and its matching header configuration together. C
 
 ### Preview indexing
 
-With `NUXT_PUBLIC_INDEXABLE=false`, page metadata requests `noindex`, `robots.txt` disallows crawling, and the sitemap contains no page entries. The generated `_headers` file and local preview also add a noindex response header. Search directives are not access controls; use the hosting provider's access protection when a preview must be private.
+With `CASEPACKET_INDEXABLE=false`, page metadata requests `noindex`, `robots.txt` disallows crawling, and the sitemap
+contains no page entries. The generated `_headers` file and local preview also add a noindex response header. Search
+directives are not access controls; use the hosting provider's access protection when a preview must be private.
 
 ## Policy pages
 
@@ -133,7 +143,10 @@ The client controller owns event listeners, timers, animation frames, observers 
 
 All workflow examples use sample data. OCR text, template fields, document ordering, pagination, bookmarks, volume planning, validation and PDF tool appearances are demonstrations. They do not open, upload, process, redact or export actual legal files. In particular, a visual redaction example does not remove underlying file content.
 
-The homepage and policy pages have individual titles, descriptions, canonical URLs and social previews. The homepage includes structured data describing MatterDraft Studio as software in development. Account, invitation, staff and sign-in pages use generic page descriptions and `noindex`. Both the Netlify server build and static export use the same response-header rules.
+The homepage and policy pages have individual titles, descriptions, canonical URLs and social previews. The homepage
+includes structured data describing CasePacket as software in development. Account, invitation, staff and sign-in pages
+use generic page descriptions and `noindex`. Both the Netlify server build and static export use the same
+response-header rules.
 
 The build generates:
 
@@ -154,9 +167,10 @@ For a build-on-host workflow, use `npm ci` as the installation command, `npm run
 
 The export produces three related header artifacts:
 
-| File | Use |
-| --- | --- |
-| `dist/_headers` | Static header rules for hosts that support this format, including Netlify and Cloudflare Pages. |
+| File                  | Use                                                                                                 |
+|-----------------------|-----------------------------------------------------------------------------------------------------|
+| `dist/_headers`       | Static header rules for hosts that support this format, including Netlify and Cloudflare Pages.     |
+| `dist/_redirects`     | Permanent redirects from earlier public logo and social image URLs.                                 |
 | `deploy/headers.json` | Shared header values consumed by the included preview server; useful when configuring another host. |
 
 The Content Security Policy allows local scripts and hashes of the actual generated inline scripts. It does not enable script `unsafe-inline` or `unsafe-eval`. Inline styles remain allowed because the illustrations and interactions use style attributes. Fonts and network connections are limited to the same origin.
@@ -196,4 +210,5 @@ Dependencies are pinned with a lockfile: Nuxt `4.6.3`, Vue `3.5.44`, Vue Router 
 
 Inter is self-hosted at `public/fonts/inter-latin-variable.woff2`, preloaded locally and configured with `font-display: swap`. No Google Fonts request is needed. The font's **SIL Open Font License 1.1** and copyright notice are included in `public/fonts/OFL.txt` and copied into the static export. Preserve those notices when distributing the font.
 
-The site uses local brand/social assets and inline SVG artwork. Third-party dependencies retain their respective licenses; the font license applies to the font software, not to MatterDraft branding or product copy.
+The site uses local brand/social assets and inline SVG artwork. Third-party dependencies retain their respective
+licenses; the font license applies to the font software, not to CasePacket branding or product copy.

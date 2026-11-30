@@ -66,7 +66,7 @@ export function createPaymentLink(
     accept_partial: false,
     reference_id: reference,
     expire_by: Math.floor(expiresAt / 1000),
-    description: `MatterDraft Studio · ${accessMonthsLabel(accessMonths)} prepaid access · Includes GST`,
+    description: `CasePacket · ${accessMonthsLabel(accessMonths)} prepaid access · Includes GST`,
     callback_url: `${origin}/a/${encodeURIComponent(accountId)}/billing?checkout=return`,
     callback_method: 'get',
     notify: { email: false, sms: false },

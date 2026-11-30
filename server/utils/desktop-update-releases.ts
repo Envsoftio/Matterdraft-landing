@@ -1,5 +1,6 @@
 import { applicationFailure } from './application-error.ts'
 import {
+  desktopReleaseBrands,
   findReleaseAsset,
   isPublishedRelease,
   readGithubReleaseJson,
@@ -28,7 +29,13 @@ export function isDesktopUpdatePlatform(platform: unknown): platform is UpdatePl
 
 function updateAsset(release: GithubRelease, platform: UpdatePlatform) {
   const version = release.tag_name.slice(1).split('-')[0]
-  return findReleaseAsset(release, `MatterDraft-Studio-${version}-${updatePackages[platform]}`)
+  const matches = desktopReleaseBrands
+    .map(({ prefix }) =>
+      findReleaseAsset(release, `${prefix}-${version}-${updatePackages[platform]}`),
+    )
+    .filter((asset) => asset !== undefined)
+  // Serve one unambiguous package for the manifest's signature.
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 function matchesChannel(channel: UpdateChannel, tag: string) {

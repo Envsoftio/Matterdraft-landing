@@ -1,4 +1,5 @@
 import { applicationFailure } from './application-error.ts'
+import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 
 const releaseApi = 'https://api.github.com/repos/Envsoftio/advocate_app'
 const cdnHosts = new Set([
@@ -19,7 +20,7 @@ export type GithubRelease = {
 }
 
 async function githubRequest(path: string, accept: string, timeout = 10_000) {
-  const token = process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN?.trim()
+  const token = casePacketEnv('RELEASES_GITHUB_TOKEN')?.trim()
   if (!token) applicationFailure(503)
   try {
     return await fetch(releaseApi + path, {
@@ -79,6 +80,12 @@ export function findReleaseAsset(release: GithubRelease, name: string): GithubAs
       asset.size > 0,
   )
 }
+
+// Each previously published release keeps its original asset names.
+export const desktopReleaseBrands = [
+  { prefix: 'CasePacket', macAppBundle: 'CasePacket.app' },
+  { prefix: 'MatterDraft-Studio', macAppBundle: 'MatterDraft Studio.app' },
+] as const
 
 export async function openReleaseAsset(asset: GithubAsset) {
   const response = await githubRequest(

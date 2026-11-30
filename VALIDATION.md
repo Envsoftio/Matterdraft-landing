@@ -1,5 +1,21 @@
 # Delivery validation
 
+## CasePacket rebrand, 30 November 2026
+
+On Node 24.22.1, the locked dependency install and Nuxt preparation, formatting, typecheck and all 65 tests passed.
+Builds for the Node server, static export and Netlify preset passed. The Node production server and static preview
+served the expected titles, canonicals, policy pages, manifest and eight permanent asset redirects. Chrome verified the
+visible wordmark and theme migration at 390 and 1440 pixels.
+
+The CLI migrated a disposable libSQL database. A separate pre-rebrand upgrade fixture preserved OAuth grants, consent,
+client settings, disabled state and audit entries. A second run retained the same rows. The portal browser harness
+passed 19 groups. Desktop OAuth passed PKCE, callback, replay and refresh checks, trial signature and retry, vault
+recovery, AI reporting and authorized update delivery using local mail previews and a mocked release provider.
+
+`npm run verify` passed its content, branding and redirect assertions and failed the all-route JavaScript gzip limit of
+256,000 bytes. The rebranded build measured 266,072 bytes and the baseline measured 265,184 bytes. The size limit
+remains in place. The older delivery results below describe their original builds.
+
 Validated on 29 October 2026 UTC (30 October in India). This report describes the delivered source and generated static export, not a deployed production domain.
 
 ## Build and automated checks

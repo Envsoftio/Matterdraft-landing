@@ -1,9 +1,9 @@
 {
-  "name": "matterdraft-landing",
+  "name": "casepacket-landing",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "MatterDraft Studio — fast, accessible Nuxt and Tailwind landing page",
+  "description": "CasePacket — fast, accessible Nuxt and Tailwind landing page",
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },

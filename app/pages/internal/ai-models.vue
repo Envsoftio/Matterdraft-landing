@@ -2,7 +2,7 @@
 import { parseApiError } from '~/utils/api-error'
 
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('AI models', 'Manage local AI model downloads for MatterDraft Studio.')
+usePrivatePageSeo('AI models', 'Manage local AI model downloads for CasePacket.')
 
 const { data, error, refresh, pending } = useDashboardFetch('/api/internal/ai-models')
 const ocrPending = ref(false)
@@ -116,7 +116,7 @@ function pageReports(offset: number) {
       <PortalAiModelRegistry v-else-if="data" :models="data.models" :refresh="refresh" />
       <section
         v-if="data?.ocrRecovery"
-        class="mt-6 border border-studio-rule p-4 sm:p-6"
+        class="mt-6 border border-casepacket-rule p-4 sm:p-6"
         aria-labelledby="ocr-recovery-heading"
       >
         <h2 id="ocr-recovery-heading" class="text-xl font-semibold">OCR recovery</h2>
@@ -139,7 +139,7 @@ function pageReports(offset: number) {
               Execution of installed models is
               {{ data.ocrRecovery.execution_enabled ? 'allowed' : 'paused' }}.
             </p>
-            <p class="text-sm text-studio-muted">
+            <p class="text-sm text-casepacket-muted">
               Offline devices can use their last policy for up to 24 hours.
             </p>
           </div>
@@ -155,13 +155,13 @@ function pageReports(offset: number) {
         <p v-if="ocrError" role="alert" class="portal-error mt-4">{{ ocrError }}</p>
       </section>
       <section
-        class="mt-6 border border-studio-rule p-4 sm:p-6"
+        class="mt-6 border border-casepacket-rule p-4 sm:p-6"
         aria-labelledby="ai-report-heading"
       >
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 id="ai-report-heading" class="text-xl font-semibold">Optional AI reports</h2>
-            <p class="mt-1 text-sm text-studio-muted">
+            <p class="mt-1 text-sm text-casepacket-muted">
               Model setup, diagnostics and feature activity from people who enabled reporting.
             </p>
           </div>
@@ -256,10 +256,10 @@ function pageReports(offset: number) {
               Clear account filter for {{ reportAccount.name }}
             </button>
           </form>
-          <p v-if="!reports.installations.length" class="mt-4 text-sm text-studio-muted">
+          <p v-if="!reports.installations.length" class="mt-4 text-sm text-casepacket-muted">
             No optional setup reports received.
           </p>
-          <ul v-else class="mt-4 divide-y divide-studio-rule">
+          <ul v-else class="mt-4 divide-y divide-casepacket-rule">
             <li
               v-for="entry in reports.installations"
               :key="entry.id"
@@ -316,7 +316,7 @@ function pageReports(offset: number) {
               Next page
             </button>
           </div>
-          <section v-if="reports.detail" class="mt-6 border border-studio-rule p-4">
+          <section v-if="reports.detail" class="mt-6 border border-casepacket-rule p-4">
             <h3 class="font-semibold">
               {{ reports.detail.advocate }} · {{ reports.detail.account }}
             </h3>
@@ -355,7 +355,7 @@ function pageReports(offset: number) {
             >
               No activity reported in this period.
             </p>
-            <ul v-if="reports.detail.activity.length" class="mt-3 divide-y divide-studio-rule">
+            <ul v-if="reports.detail.activity.length" class="mt-3 divide-y divide-casepacket-rule">
               <li
                 v-for="(entry, index) in reports.detail.activity"
                 :key="index"
@@ -384,7 +384,7 @@ function pageReports(offset: number) {
             </ul>
             <template v-if="reports.detail.attempts.length">
               <h4 class="mt-4 font-semibold">Model runtime attempts</h4>
-              <ul class="mt-2 divide-y divide-studio-rule">
+              <ul class="mt-2 divide-y divide-casepacket-rule">
                 <li
                   v-for="row in reports.detail.attempts"
                   :key="row.release + row.backend"

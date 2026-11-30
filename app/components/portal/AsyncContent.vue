@@ -12,7 +12,7 @@ defineProps<{ loading?: boolean; pending?: boolean; customer?: boolean }>()
         :class="{ 'customer-content': customer }"
         role="status"
       >
-        <p class="body-6 text-studio-muted">Loading…</p>
+        <p class="body-6 text-casepacket-muted">Loading…</p>
         <div class="portal-loading-shape" aria-hidden="true">
           <div class="portal-loading-line" />
           <div class="portal-loading-line" />

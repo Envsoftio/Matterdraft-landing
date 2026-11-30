@@ -31,7 +31,7 @@ function apply(tool: string) {
 }
 </script>
 <template>
-  <section id="pdf-engine" class="studio-section">
+  <section id="pdf-engine" class="casepacket-section">
     <div class="frame">
       <SectionHeading v-bind="featureHeadings.pdf" />
       <div class="pdf-bench panel" data-enter>

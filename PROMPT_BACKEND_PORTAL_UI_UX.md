@@ -1,4 +1,4 @@
-# Copy-ready prompt — MatterDraft account and support application
+# Copy-ready prompt — CasePacket account and support application
 
 Use this prompt with `PRD_CUSTOMER_AND_ADMIN_BACKEND.md` and the current repository. This is a design task; it does not authorise deployment or settle billing and licence policy.
 
@@ -20,7 +20,10 @@ For support, design customer ticket list/create/detail/reply and staff queue/sea
 
 Use Home, Plans & billing, Support and the workspace menu for customer navigation. Put invoices in Plans & billing and expose computer management when device actions are available. Authorised organisation users may see Members and relevant account activity. Staff navigation: customer/account inspection, subscriptions, devices, support tickets and audit access needed to operate them. Omit unavailable destinations and roadmap cards.
 
-Use the Advocate workspace flow and firm management roles in the [portal PRD](PRD_CUSTOMER_AND_ADMIN_BACKEND.md) for customer screens. Use its staff section for the MatterDraft super admin. Follow the [billing architecture](ARCHITECTURE_BILLING_AND_LICENSING.md) for pending payments, invoice recovery and permission-scoped downloads.
+Use the Advocate workspace flow and firm management roles in the [portal PRD](PRD_CUSTOMER_AND_ADMIN_BACKEND.md) for
+customer screens. Use its staff section for the CasePacket super admin. Follow
+the [billing architecture](ARCHITECTURE_BILLING_AND_LICENSING.md) for pending payments, invoice recovery and
+permission-scoped downloads.
 
 For every core screen, show loading, empty, success, error and forbidden states where relevant. Use readable error messages and safe request references; never display raw stack traces, SQL, provider HTML or ticket text in logs. Include keyboard/focus behavior, 1440 px desktop, 1024 px tablet and 390 px mobile layouts. Keep visual design restrained and use realistic synthetic data with no real legal matter content.
 

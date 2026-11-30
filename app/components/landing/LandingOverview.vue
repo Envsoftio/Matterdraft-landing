@@ -34,10 +34,10 @@ const capabilities = [
 </script>
 
 <template>
-  <section id="product" class="studio-section">
+  <section id="product" class="casepacket-section">
     <div class="frame">
       <SectionHeading
-        title="What you can do in MatterDraft"
+        title="What you can do in CasePacket"
         description="Keep your originals, working copies and finished court bundles together on your computer."
       />
       <div class="product-capabilities">

@@ -3,24 +3,24 @@ import test from 'node:test'
 
 const platforms = ['macOS-arm64.dmg', 'macOS-x64.dmg', 'Windows-x64.exe', 'Linux-x64.AppImage']
 
-function release(run, prerelease) {
+function release(run, prerelease, brand = 'CasePacket') {
   const tag = `v0.1.1-unsigned.${run}`
   const assets = platforms.map((platform, index) => {
     const suffix = prerelease ? platform.replace('.', '-unsigned.') : platform
-    const name = `MatterDraft-Studio-0.1.1-${suffix}`
+    const name = `${brand}-0.1.1-${suffix}`
     return { name, size: 100, id: run * 10 + index }
   })
   return { tag_name: tag, draft: false, prerelease, assets }
 }
 
 test('Desktop downloads prefer the complete regular release and retain legacy prereleases', async (t) => {
-  const token = process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN
-  process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  const token = process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
   t.after(() => {
-    if (token === undefined) delete process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN
-    else process.env.MATTERDRAFT_RELEASES_GITHUB_TOKEN = token
+    if (token === undefined) delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+    else process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = token
   })
-  const legacy = release(7, true)
+  const legacy = release(7, true, 'MatterDraft-Studio')
   const current = release(8, false)
   const incomplete = release(9, false)
   incomplete.assets.pop()
@@ -49,6 +49,10 @@ test('Desktop downloads prefer the complete regular release and retain legacy pr
         chosen.assets,
       )
       assert.ok(installers.every((installer) => installer.unsigned))
+      assert.equal(
+        installers[0].macAppBundle,
+        chosen === legacy ? 'MatterDraft Studio.app' : 'CasePacket.app',
+      )
       const { listDesktopInstallers } = await import(
         `../server/utils/desktop-installers.ts?${chosen.tag_name}`
       )

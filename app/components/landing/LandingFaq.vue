@@ -3,7 +3,7 @@ import site from '~~/content/site.json'
 </script>
 
 <template>
-  <section id="faq" class="studio-section" aria-labelledby="faq-title">
+  <section id="faq" class="casepacket-section" aria-labelledby="faq-title">
     <div class="frame faq-layout">
       <header class="section-heading stack">
         <h2 id="faq-title">Frequently asked questions</h2>

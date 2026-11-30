@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
+import { casePacketEnv } from './lib/casepacket-env.mjs'
+import { assetRedirects, assetRedirectStatus } from './scripts/asset-redirects.mjs'
 import { discoveryHeaders, NO_INDEX } from './scripts/discovery.mjs'
 import { loadSiteConfig } from './scripts/site-config.mjs'
 
@@ -7,7 +9,7 @@ const settings = loadSiteConfig()
 const seoHeaders = discoveryHeaders(settings)
 
 export default defineNuxtConfig({
-  buildDir: process.env.MATTERDRAFT_LOCAL_TRIAL_BUILD_DIR || '.nuxt',
+  buildDir: casePacketEnv('LOCAL_TRIAL_BUILD_DIR') || '.nuxt',
   compatibilityDate: '2026-10-30',
   devtools: { enabled: false },
   telemetry: false,
@@ -18,9 +20,11 @@ export default defineNuxtConfig({
   sourcemap: { server: false, client: false },
   runtimeConfig: {
     public: {
-      siteUrl: settings.siteUrl,
-      indexable: settings.indexable,
-      earlyAccessEnabled: settings.earlyAccessEnabled,
+      casepacket: {
+        siteUrl: settings.siteUrl,
+        indexable: settings.indexable,
+        earlyAccessEnabled: settings.earlyAccessEnabled,
+      },
     },
   },
   app: {
@@ -63,7 +67,11 @@ export default defineNuxtConfig({
       ...settings.facts.legalDocuments.map(({ slug }: { slug: string }) => `/${slug}`),
     ],
   },
-  nitro: { prerender: { failOnError: true, concurrency: 4 } },
+  nitro: {
+    // This server-side settings module is shared with builds and Netlify Functions.
+    externals: { inline: [/\/lib\/casepacket-env\.mjs$/] },
+    prerender: { failOnError: true, concurrency: 4 },
+  },
   serverHandlers: [
     {
       route: '/.netlify/functions/early-access',
@@ -72,6 +80,12 @@ export default defineNuxtConfig({
   ],
   routeRules: {
     ...Object.fromEntries(Object.entries(seoHeaders).map(([path, headers]) => [path, { headers }])),
+    ...Object.fromEntries(
+      Object.entries(assetRedirects).map(([path, to]) => [
+        path,
+        { redirect: { to, statusCode: assetRedirectStatus } },
+      ]),
+    ),
     '/**': {
       headers: {
         'X-Content-Type-Options': 'nosniff',

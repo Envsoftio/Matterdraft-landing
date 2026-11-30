@@ -315,17 +315,6 @@ li > .installation-warning {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.installation-screenshots {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px), 1fr));
-  gap: 16px;
-}
-.installation-screenshots img {
-  width: 100%;
-  height: auto;
-  margin-top: 8px;
-  border-radius: 4px;
-}
 .installer-chip-help {
   display: grid;
   gap: 16px;

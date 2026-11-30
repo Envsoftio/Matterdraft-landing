@@ -5,7 +5,7 @@ import { parseApiError } from '~/utils/api-error'
 import { licencePrice } from '~/utils/licence-price'
 
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Licence plans', 'Manage the MatterDraft Studio licence catalogue.')
+usePrivatePageSeo('Licence plans', 'Manage the CasePacket licence catalogue.')
 
 const { data, error, refresh, pending } = useDashboardFetch('/api/internal/plans')
 type Plan = NonNullable<typeof data.value>['plans'][number]
@@ -125,18 +125,18 @@ function save() {
             <form class="mt-5 space-y-4" @submit.prevent="save">
               <div>
                 <label for="plan-name" class="portal-label">Plan name</label>
-                <StudioField
+                <CasePacketField
                   ><input
                     id="plan-name"
                     v-model="editor.name"
                     class="portal-input"
                     maxlength="80"
                     required
-                /></StudioField>
+                /></CasePacketField>
               </div>
               <div>
                 <label for="plan-description" class="portal-label">Description</label>
-                <StudioField>
+                <CasePacketField>
                   <textarea
                     id="plan-description"
                     v-model="editor.description"
@@ -145,11 +145,11 @@ function save() {
                     maxlength="700"
                     required
                   />
-                </StudioField>
+                </CasePacketField>
               </div>
               <div>
                 <label for="plan-account" class="portal-label">Available to</label>
-                <StudioSelect
+                <CasePacketSelect
                   id="plan-account"
                   v-model="editor.accountType"
                   class="portal-input normal-case!"
@@ -167,7 +167,7 @@ function save() {
                       : 'Price per device per month (₹)'
                   }}
                 </label>
-                <StudioField
+                <CasePacketField
                   ><input
                     id="plan-price"
                     v-model="editor.price"
@@ -176,8 +176,8 @@ function save() {
                     aria-describedby="plan-price-help"
                     maxlength="9"
                     required
-                /></StudioField>
-                <p id="plan-price-help" class="mt-1 text-sm text-studio-muted">
+                /></CasePacketField>
+                <p id="plan-price-help" class="mt-1 text-sm text-casepacket-muted">
                   Enter the price including GST.
                 </p>
               </div>
@@ -185,7 +185,7 @@ function save() {
                 <label for="plan-minimum" class="portal-label">
                   {{ editor.accountType === 'personal' ? 'Devices included' : 'Minimum devices' }}
                 </label>
-                <StudioField>
+                <CasePacketField>
                   <input
                     id="plan-minimum"
                     v-model.number="editor.minimumDevices"
@@ -195,7 +195,7 @@ function save() {
                     max="100"
                     required
                   />
-                </StudioField>
+                </CasePacketField>
               </div>
               <p v-if="editingError" role="alert" class="portal-error">{{ editingError }}</p>
               <div class="flex flex-wrap gap-3">
@@ -214,11 +214,14 @@ function save() {
             </form>
           </section>
 
-          <ul v-if="data.plans.length" class="portal-detail min-w-0 divide-y divide-studio-rule">
+          <ul
+            v-if="data.plans.length"
+            class="portal-detail min-w-0 divide-y divide-casepacket-rule"
+          >
             <li v-for="plan in data.plans" :key="plan.id" class="py-5 first:pt-0 last:pb-0">
               <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-0 flex-1">
-                  <p class="text-sm capitalize text-studio-muted">
+                  <p class="text-sm capitalize text-casepacket-muted">
                     {{ plan.status }} · {{ plan.accountType }}
                   </p>
                   <h2 class="mt-1 break-words font-heading text-lg font-semibold">
@@ -238,7 +241,7 @@ function save() {
                     </template>
                     · incl. GST
                   </p>
-                  <p class="mt-2 text-sm break-words whitespace-pre-line text-studio-muted">
+                  <p class="mt-2 text-sm break-words whitespace-pre-line text-casepacket-muted">
                     {{ plan.description }}
                   </p>
                 </div>
@@ -292,7 +295,7 @@ function save() {
               </div>
               <div
                 v-if="pendingRemoval?.plan.id === plan.id"
-                class="mt-4 rounded-lg border border-studio-rule p-4"
+                class="mt-4 rounded-lg border border-casepacket-rule p-4"
               >
                 <p class="text-sm">
                   {{
@@ -327,7 +330,7 @@ function save() {
               </div>
             </li>
           </ul>
-          <p v-else class="portal-detail text-sm text-studio-muted">
+          <p v-else class="portal-detail text-sm text-casepacket-muted">
             No licence plans yet. Create a draft to get started.
           </p>
         </div>

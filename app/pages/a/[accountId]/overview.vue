@@ -5,7 +5,7 @@ definePageMeta({
   layout: false,
   pageTransition: false,
 })
-usePrivatePageSeo('Workspace', 'View your access to MatterDraft Studio and get support.')
+usePrivatePageSeo('Workspace', 'View your access to CasePacket and get support.')
 
 const route = useRoute()
 const accountId = String(route.params.accountId)
@@ -16,7 +16,7 @@ const trial = computed(() => data.value?.trial)
 const accessTitle = computed(() => {
   if (trial.value?.status === 'active') return 'Your trial is active'
   if (trial.value?.status === 'ended') return 'Your trial has ended'
-  if (data.value?.canActivateDesktopTrial) return 'Activate your trial in MatterDraft Studio'
+  if (data.value?.canActivateDesktopTrial) return 'Activate your trial in CasePacket'
   return 'Use the desktop app'
 })
 const accessStatus = computed(() => {
@@ -88,7 +88,7 @@ const workspaceLinks = computed(() => {
           ? 'Your workspace'
           : 'Workspace unavailable'
     "
-    :description="data ? 'Manage your access to MatterDraft Studio.' : undefined"
+    :description="data ? 'Manage your access to CasePacket.' : undefined"
   >
     <div class="portal-content customer-content dashboard-content">
       <template v-if="data">
@@ -119,12 +119,10 @@ const workspaceLinks = computed(() => {
                     {{ accessTitle }}
                   </h3>
                   <p v-if="data.canActivateDesktopTrial" class="body-3">
-                    Sign in to MatterDraft Studio and activate your seven-day trial on your
-                    computer.
+                    Sign in to CasePacket and activate your seven-day trial on your computer.
                   </p>
                   <p v-else-if="trial?.status === 'active'" class="body-3">
-                    Open MatterDraft Studio on your computer and sign in with this account. Full
-                    access ends
+                    Open CasePacket on your computer and sign in with this account. Full access ends
                     <NuxtTime :datetime="trial.expiresAt" date-style="medium" time-style="short" />.
                   </p>
                   <p v-else-if="trial?.status === 'ended'" class="body-3">
@@ -135,7 +133,7 @@ const workspaceLinks = computed(() => {
                     }}
                   </p>
                   <p v-else class="body-3">
-                    Open MatterDraft Studio on your computer and sign in with this account.
+                    Open CasePacket on your computer and sign in with this account.
                     <template
                       v-if="
                         data.account.accountType === 'organisation' &&
@@ -212,7 +210,7 @@ const workspaceLinks = computed(() => {
         </div>
       </div>
       <div v-else role="alert">
-        <p class="mt-3 text-studio-muted">
+        <p class="mt-3 text-casepacket-muted">
           {{
             error?.statusCode === 404
               ? 'This workspace is not available to you.'

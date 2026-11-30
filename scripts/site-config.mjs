@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getEarlyAccessDestination } from '../lib/early-access-sheets.mjs'
+import { casePacketEnv } from '../lib/casepacket-env.mjs'
 
 export const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
 
@@ -10,14 +11,14 @@ const defaultFacts = JSON.parse(readFileSync(join(PROJECT_ROOT, 'content/site.js
 // Canonicals, metadata and generated discovery files share this validated origin.
 export function validateSiteOrigin(value) {
   if (typeof value !== 'string' || !value.trim()) {
-    throw new Error('NUXT_PUBLIC_SITE_URL must be an absolute HTTPS origin.')
+    throw new Error('CASEPACKET_SITE_URL must be an absolute HTTPS origin.')
   }
   const input = value.trim()
   let url
   try {
     url = new URL(input)
   } catch {
-    throw new Error('NUXT_PUBLIC_SITE_URL must be an absolute HTTPS origin.')
+    throw new Error('CASEPACKET_SITE_URL must be an absolute HTTPS origin.')
   }
   if (
     !/^https:\/\/[^/?#\\\s]+\/?$/i.test(input) ||
@@ -30,7 +31,7 @@ export function validateSiteOrigin(value) {
     url.pathname !== '/'
   ) {
     throw new Error(
-      'NUXT_PUBLIC_SITE_URL must be an HTTPS origin without a path, query, fragment or credentials.',
+      'CASEPACKET_SITE_URL must be an HTTPS origin without a path, query, fragment or credentials.',
     )
   }
   return url.origin
@@ -44,14 +45,15 @@ function booleanValue(value, fallback, name) {
   throw new Error(name + ' must be true or false.')
 }
 
-function booleanSetting(env, name, fallback) {
-  const alias = 'NUXT_PUBLIC_' + name
-  const direct = booleanValue(env[name], fallback, name)
-  const publicValue = booleanValue(env[alias], fallback, alias)
-  const hasDirect = env[name] !== undefined && env[name] !== ''
-  const hasPublic = env[alias] !== undefined && env[alias] !== ''
+function indexingSetting(env, fallback) {
+  if (env.CASEPACKET_INDEXABLE !== undefined)
+    return booleanValue(env.CASEPACKET_INDEXABLE, fallback, 'CASEPACKET_INDEXABLE')
+  const direct = booleanValue(env.INDEXABLE, fallback, 'INDEXABLE')
+  const publicValue = booleanValue(env.NUXT_PUBLIC_INDEXABLE, fallback, 'NUXT_PUBLIC_INDEXABLE')
+  const hasDirect = env.INDEXABLE !== undefined && env.INDEXABLE !== ''
+  const hasPublic = env.NUXT_PUBLIC_INDEXABLE !== undefined && env.NUXT_PUBLIC_INDEXABLE !== ''
   if (hasDirect && hasPublic && direct !== publicValue) {
-    throw new Error(name + ' and ' + alias + ' must agree.')
+    throw new Error('INDEXABLE and NUXT_PUBLIC_INDEXABLE must agree.')
   }
   return hasDirect ? direct : publicValue
 }
@@ -59,8 +61,8 @@ function booleanSetting(env, name, fallback) {
 export function resolveSiteConfig(env = process.env, facts = defaultFacts) {
   const isPreview = ['deploy-preview', 'branch-deploy'].includes(env.CONTEXT)
   return {
-    siteUrl: validateSiteOrigin(env.NUXT_PUBLIC_SITE_URL || facts.defaultOrigin),
-    indexable: booleanSetting(env, 'INDEXABLE', !isPreview),
+    siteUrl: validateSiteOrigin(casePacketEnv('SITE_URL', env) || facts.defaultOrigin),
+    indexable: indexingSetting(env, !isPreview),
     earlyAccessEnabled: Boolean(getEarlyAccessDestination(env)),
     facts,
   }

@@ -46,22 +46,24 @@ function optionLabel(value: string) {
 
 <template>
   <SelectRoot v-model="selection" :disabled="disabled" :name="name">
-    <SelectTrigger :id="id" v-bind="$attrs" class="studio-select">
-      <SelectValue v-if="displayLabel" class="studio-select-value">{{ displayLabel }}</SelectValue>
-      <SelectValue v-else class="studio-select-value" :placeholder="placeholder" />
-      <SelectIcon class="studio-select-icon"><ChevronDown :size="14" /></SelectIcon>
+    <SelectTrigger :id="id" v-bind="$attrs" class="casepacket-select">
+      <SelectValue v-if="displayLabel" class="casepacket-select-value">{{
+        displayLabel
+      }}</SelectValue>
+      <SelectValue v-else class="casepacket-select-value" :placeholder="placeholder" />
+      <SelectIcon class="casepacket-select-icon"><ChevronDown :size="14" /></SelectIcon>
     </SelectTrigger>
     <SelectPortal>
-      <SelectContent position="popper" :side-offset="4" class="studio-options">
+      <SelectContent position="popper" :side-offset="4" class="casepacket-options">
         <SelectViewport>
-          <SelectItem v-if="clearable && model" :value="clearSelection" class="studio-option">
+          <SelectItem v-if="clearable && model" :value="clearSelection" class="casepacket-option">
             <SelectItemText>Clear selection</SelectItemText>
           </SelectItem>
           <SelectItem
             v-for="item in choices"
             :key="item.value"
             :value="item.value || clearSelection"
-            class="studio-option"
+            class="casepacket-option"
           >
             <SelectItemText>
               {{ item.label }}

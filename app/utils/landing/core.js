@@ -1,6 +1,6 @@
 /** @param {import("./lifecycle").LandingScope} scope */
 export function mountCoreExperience(scope) {
-  /* MatterDraft Studio — navigation and product interactions. */
+  /* CasePacket — navigation and product interactions. */
   ;(() => {
     'use strict'
 

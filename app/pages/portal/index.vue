@@ -1,6 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Workspace', 'Open your MatterDraft Studio workspace.')
+usePrivatePageSeo('Workspace', 'Open your CasePacket workspace.')
 
 const request = useDashboardFetch('/api/portal/context', { key: 'portal-context' })
 const { data } = request

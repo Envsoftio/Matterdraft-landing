@@ -1,9 +1,10 @@
 import type { Client, Row } from '@libsql/client'
+import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 
 export const trialDuration = 7 * 24 * 60 * 60 * 1000
 
 export function licenceTrialsEnabled() {
-  const setting = process.env.LICENCE_TRIALS_ENABLED
+  const setting = casePacketEnv('LICENCE_TRIALS_ENABLED')
   return setting ? setting === 'true' : process.env.NODE_ENV !== 'production'
 }
 

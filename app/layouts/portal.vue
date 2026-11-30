@@ -165,13 +165,13 @@ async function signOut() {
 
 <template>
   <div
-    class="portal min-h-screen bg-studio-canvas text-studio-heading"
+    class="portal min-h-screen bg-casepacket-canvas text-casepacket-heading"
     :class="{ 'customer-portal': !isInternal }"
   >
     <a class="portal-skip" href="#main-content">Skip to content</a>
     <div v-if="error && !context" class="mx-auto max-w-xl px-5 py-20">
       <h1 class="portal-page-title">Workspace unavailable</h1>
-      <p class="mt-3 text-studio-muted">{{ parseApiError(error).text }}</p>
+      <p class="mt-3 text-casepacket-muted">{{ parseApiError(error).text }}</p>
       <button class="portal-button mt-5 mr-4" :disabled="loadingContext" @click="refreshContext()">
         Try again
       </button>
@@ -208,7 +208,7 @@ async function signOut() {
           ]"
         >
           <div
-            class="flex h-[72px] items-center justify-between border-b border-studio-rule px-5"
+            class="flex h-[72px] items-center justify-between border-b border-casepacket-rule px-5"
             :class="{ 'customer-sidebar-brand': !isInternal }"
           >
             <NuxtLink
@@ -219,7 +219,7 @@ async function signOut() {
                     ? `${accountPath}/overview`
                     : '/portal'
               "
-              class="flex items-center gap-2.5 font-heading text-[17px] font-bold tracking-tight text-studio-heading"
+              class="flex items-center gap-2.5 font-heading text-[17px] font-bold tracking-tight text-casepacket-heading"
               ><BrandLogo class="portal-wordmark"
             /></NuxtLink>
             <button
@@ -235,9 +235,9 @@ async function signOut() {
             class="flex h-[calc(100vh-72px)] flex-col overflow-y-auto px-3 py-6"
           >
             <div
-              class="mx-2 mb-7 rounded-md bg-studio-chip px-3 py-3 text-xs leading-5 text-studio-heading"
+              class="mx-2 mb-7 rounded-md bg-casepacket-chip px-3 py-3 text-xs leading-5 text-casepacket-heading"
             >
-              <strong class="block text-sm">MatterDraft administration</strong>
+              <strong class="block text-sm">CasePacket administration</strong>
               <span v-if="context?.staffRole">{{
                 context.staffRole === 'super_admin'
                   ? 'Super Admin'
@@ -339,7 +339,7 @@ async function signOut() {
         :inert="mobileOpen"
       >
         <header
-          class="portal-topbar portal-page-header sticky top-0 z-20 border-b border-studio-rule"
+          class="portal-topbar portal-page-header sticky top-0 z-20 border-b border-casepacket-rule"
         >
           <button
             ref="navigationTrigger"
@@ -391,13 +391,15 @@ async function signOut() {
                     <span class="min-w-0 flex-1 break-words">
                       {{ account.accountType === 'personal' ? 'Personal workspace' : account.name }}
                     </span>
-                    <span v-if="account.id === currentAccount?.id" class="text-xs text-studio-muted"
+                    <span
+                      v-if="account.id === currentAccount?.id"
+                      class="text-xs text-casepacket-muted"
                       >Current</span
                     >
                   </DropdownMenuItem>
                   <DropdownMenuSeparator
                     v-if="context?.accounts.length"
-                    class="my-1 h-px bg-studio-rule"
+                    class="my-1 h-px bg-casepacket-rule"
                   />
                   <DropdownMenuItem
                     class="portal-menu-item"
@@ -422,9 +424,11 @@ async function signOut() {
                   align="end"
                   ><div class="px-3 py-2">
                     <p class="font-semibold">{{ context?.user.name }}</p>
-                    <p class="break-words text-xs text-studio-muted">{{ context?.user.email }}</p>
+                    <p class="break-words text-xs text-casepacket-muted">
+                      {{ context?.user.email }}
+                    </p>
                   </div>
-                  <DropdownMenuSeparator class="my-1 h-px bg-studio-rule" />
+                  <DropdownMenuSeparator class="my-1 h-px bg-casepacket-rule" />
                   <DropdownMenuItem
                     v-if="context"
                     class="portal-menu-item"
@@ -456,7 +460,7 @@ async function signOut() {
           </PortalAsyncContent>
         </main>
         <footer v-if="!isInternal" class="customer-footer caption-5">
-          <span>MatterDraft Studio</span>
+          <span>CasePacket</span>
           <nav aria-label="Legal">
             <NuxtLink to="/privacy">Privacy</NuxtLink><NuxtLink to="/terms">Terms</NuxtLink>
           </nav>

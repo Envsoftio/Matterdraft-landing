@@ -4,8 +4,8 @@ import { createHash, randomBytes, randomUUID, verify } from 'node:crypto'
 import { createClient } from '@libsql/client'
 import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
 
-const origin = process.env.PORTAL_CHECK_URL || 'http://127.0.0.1:3012'
-const database = process.env.PORTAL_CHECK_DATABASE || ''
+const origin = process.env.CASEPACKET_PORTAL_CHECK_URL || 'http://127.0.0.1:3012'
+const database = process.env.CASEPACKET_PORTAL_CHECK_DATABASE || ''
 assert.equal(new URL(origin).hostname, '127.0.0.1')
 assert.match(database, /^file:\/private\/tmp\/.+\.db$/)
 const db = createClient({ url: database })
@@ -176,7 +176,7 @@ try {
   assert.deepEqual((await trialProfileResponse.json()).matterdraft_trials.expiries, {})
   console.log('PASS migrated public client and retired portal trial-start route')
 
-  if (process.env.PORTAL_CHECK_INSTALLERS === '1') {
+  if (process.env.CASEPACKET_PORTAL_CHECK_INSTALLERS === '1') {
     const endpoint = '/api/desktop/updates/unsigned'
     const binary = `${endpoint}/v0.1.1-unsigned.7/darwin-aarch64`
     const updates = (path, token = tokens.access_token) =>
@@ -200,13 +200,13 @@ try {
     assert.equal(download.status, 302)
     assert.equal(
       download.headers.get('location'),
-      'https://release-assets.githubusercontent.com/v0.1.1-unsigned.7/MatterDraft-Studio-0.1.1-macOS-arm64.app.tar.gz',
+      'https://release-assets.githubusercontent.com/v0.1.1-unsigned.7/CasePacket-0.1.1-macOS-arm64.app.tar.gz',
     )
     assert.match(download.headers.get('cache-control'), /no-store/)
     console.log('PASS private updater manifest and binary require a desktop OAuth session')
   }
 
-  if (process.env.PORTAL_CHECK_VAULT_RECOVERY === 'true') {
+  if (process.env.CASEPACKET_PORTAL_CHECK_VAULT_RECOVERY === 'true') {
     const vaultId = randomBytes(32).toString('hex')
     const recoveryKey = randomBytes(32).toString('hex')
     const vaultRequest = (body, token = tokens.access_token) =>
@@ -230,7 +230,7 @@ try {
     console.log('PASS desktop vault recovery requires the current account password')
   }
 
-  const trialVerifyKey = process.env.PORTAL_CHECK_TRIAL_PUBLIC_KEY
+  const trialVerifyKey = process.env.CASEPACKET_PORTAL_CHECK_TRIAL_PUBLIC_KEY
   if (trialVerifyKey) {
     const requestTrial = (token = tokens.access_token) =>
       fetch(`${origin}/api/desktop/trial`, {
@@ -335,7 +335,7 @@ try {
   assert.equal((await exchange(attempt)).status, 400, 'Authorization codes are single-use')
   console.log('PASS refresh rotation, disabled-client rejection, and code replay rejection')
 
-  if (process.env.MATTERDRAFT_AI_REPORTING_ENABLED === 'true') {
+  if (process.env.CASEPACKET_AI_REPORTING_ENABLED === 'true') {
     const exchangeResult = await exchange(await codeFor())
     assert.equal(exchangeResult.status, 200)
     const { access_token: accessToken } = await exchangeResult.json()
@@ -473,7 +473,7 @@ try {
     console.log('PASS scoped OAuth reporting, retries, and deletion')
   }
 
-  if (process.env.PORTAL_CHECK_AI_MODELS === 'true') {
+  if (process.env.CASEPACKET_PORTAL_CHECK_AI_MODELS === 'true') {
     const endpoint = '/api/internal/ai-models'
     const modelToken = await exchange(await codeFor())
     assert.equal(modelToken.status, 200)

@@ -43,9 +43,9 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
       <template v-if="data">
         <section class="mt-10">
           <h2 class="font-heading text-xl font-semibold">Members</h2>
-          <div class="mt-5 overflow-x-auto border-y border-studio-rule">
+          <div class="mt-5 overflow-x-auto border-y border-casepacket-rule">
             <table v-if="data.members.length" class="w-full text-left text-sm">
-              <thead class="bg-studio-tint">
+              <thead class="bg-casepacket-tint">
                 <tr>
                   <th scope="col" class="p-3">Member</th>
                   <th scope="col" class="p-3">Email</th>
@@ -57,7 +57,7 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
                 <tr
                   v-for="member in data.members"
                   :key="member.userId"
-                  class="border-t border-studio-rule"
+                  class="border-t border-casepacket-rule"
                 >
                   <td class="p-3 font-semibold">
                     <NuxtLink class="portal-link" :to="`/internal/customers/${member.userId}`">{{
@@ -70,17 +70,17 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
                 </tr>
               </tbody>
             </table>
-            <p v-else class="p-5 text-sm text-studio-muted">No members found.</p>
+            <p v-else class="p-5 text-sm text-casepacket-muted">No members found.</p>
           </div>
         </section>
         <section class="mt-10">
           <h2 class="font-heading text-xl font-semibold">Open invitations</h2>
-          <p class="mt-2 text-sm text-studio-muted">
+          <p class="mt-2 text-sm text-casepacket-muted">
             Pending and expired invitations. The 100 most recent are shown.
           </p>
-          <div class="mt-5 overflow-x-auto border-y border-studio-rule">
+          <div class="mt-5 overflow-x-auto border-y border-casepacket-rule">
             <table v-if="data.invitations.length" class="w-full text-left text-sm">
-              <thead class="bg-studio-tint">
+              <thead class="bg-casepacket-tint">
                 <tr>
                   <th scope="col" class="p-3">Invited email</th>
                   <th scope="col" class="p-3">Purpose</th>
@@ -92,7 +92,7 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
                 <tr
                   v-for="invitation in data.invitations"
                   :key="invitation.id"
-                  class="border-t border-studio-rule"
+                  class="border-t border-casepacket-rule"
                 >
                   <td class="p-3">{{ invitation.email }}</td>
                   <td class="p-3">
@@ -109,12 +109,12 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
                 </tr>
               </tbody>
             </table>
-            <p v-else class="p-5 text-sm text-studio-muted">No open invitations.</p>
+            <p v-else class="p-5 text-sm text-casepacket-muted">No open invitations.</p>
           </div>
         </section>
       </template>
       <div v-else-if="error" role="alert" class="mt-8">
-        <p class="mt-3 text-studio-muted">{{ parseApiError(error).text }}</p>
+        <p class="mt-3 text-casepacket-muted">{{ parseApiError(error).text }}</p>
         <button class="portal-button mt-5" @click="refresh()">Try again</button>
       </div>
     </div>

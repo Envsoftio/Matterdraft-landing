@@ -1,10 +1,10 @@
-# MatterDraft Studio — Advocate licensing and pricing PRD
+# CasePacket — Advocate licensing and pricing PRD
 
 **Status:** One named advocate per paid licence, full desktop access, two personal computers and a seven-day trial are agreed. Prepaid monthly and annual terms are the pilot design. Prices and the paid offline window require validation before publication.
 
 **Updated:** 22 November 2026
 
-**Scope:** Initial India offering for MatterDraft Studio
+**Scope:** Initial India offering for CasePacket
 
 **Related architecture:** [Billing, licensing and invoice architecture](ARCHITECTURE_BILLING_AND_LICENSING.md).
 
@@ -12,7 +12,9 @@
 
 ## 1. Who buys a licence
 
-**One advocate, one licence, full access.** An advocate can use every available desktop feature on up to two of their own computers. A second advocate who uses the app needs a separate licence. A recipient can open a finished PDF without a MatterDraft account. The portal uses “licences” for customers and “computers” for registered installations.
+**One advocate, one licence, full access.** An advocate can use every available desktop feature on up to two of their
+own computers. A second advocate who uses the app needs a separate licence. A recipient can open a finished PDF without
+a CasePacket account. The portal uses “licences” for customers and “computers” for registered installations.
 
 | Customer | Offer to test |
 |---|---|
@@ -22,7 +24,9 @@
 
 The portal uses ₹499 per month as the Solo base price for prepaid terms. At the default 15% discount, twelve months cost ₹5,089.80 including GST. Confirm provider fees before live collection. As an illustration, if 18% GST applies and the provider charges 2% plus GST on that fee, ₹499 leaves about ₹411 per paid month and ₹4,999 leaves about ₹343 per month before support, hosting, refunds and acquisition. The earlier ₹4,999 annual proposal was about 16.5% below twelve monthly payments. [CBIC IT services FAQ](https://cbic-gst.gov.in/hindi/sectoral-faq.html) · [Razorpay gateway pricing](https://razorpay.com/pricing/)
 
-As a reference for the pilot, Adobe India listed Acrobat Standard at ₹477.90/month and Pro at ₹638.38/month, including GST, on annual commitments billed monthly when checked for this discussion. Validate MatterDraft's price against the time it saves in the court-bundle workflow. [Adobe India pricing](https://www.adobe.com/in/acrobat/pricing.html)
+As a reference for the pilot, Adobe India listed Acrobat Standard at ₹477.90/month and Pro at ₹638.38/month, including
+GST, on annual commitments billed monthly when checked for this discussion. Validate CasePacket's price against the time
+it saves in the court-bundle workflow. [Adobe India pricing](https://www.adobe.com/in/acrobat/pricing.html)
 
 The first plan should allow **unlimited matters, imported documents, pages, OCR runs and exports**, subject only to measured technical capacity and acceptable-use safeguards. Do not advertise a numerical matter or page capacity until it has passed supported-device testing. Core document preparation, review and bundle export belong in the base plan.
 
@@ -83,7 +87,9 @@ The earlier suggestion of 500 documents or 10,000 pages per matter was a perform
 - Review licences for the components actually included in the Rust desktop package before paid distribution.
 - Test activation, transfer, offline grace, renewal, cancellation, reinstall and lost-device recovery using synthetic matters on supported devices.
 - Pilot with advocates who prepare bundles at different frequencies and with chambers of different sizes. Measure trial-to-paid conversion, month-two renewals, support time per account, device replacements and reasons for declining. Ask how much time the workflow saves and who performs filing work. Use interviews and account, billing and support records. Keep desktop document activity out of reporting.
-- Update the marketing project's pricing FAQ only when commercial terms and release readiness are approved. The earlier deferred-pricing instruction in `MatterDraft_Project_Context_and_Handoff.md` describes its prior landing-page revision; this PRD records the later decision but does not publish a price.
+- Update the marketing project's pricing FAQ only when commercial terms and release readiness are approved. The earlier
+  deferred-pricing instruction in `CasePacket_Project_Context_and_Handoff.md` describes its prior landing-page revision;
+  this PRD records the later decision but does not publish a price.
 
 ## 6. Acceptance criteria for a future implementation ticket
 

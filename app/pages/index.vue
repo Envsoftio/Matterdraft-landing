@@ -10,7 +10,7 @@ const { homepage, name, language } = site
 useSiteSeo(homepage)
 useLandingExperience()
 
-const origin = useRuntimeConfig().public.siteUrl
+const origin = useRuntimeConfig().public.casepacket.siteUrl
 const canonical = new URL(homepage.path, origin).href
 const websiteId = `${canonical}#website`
 const softwareId = `${canonical}#software`
@@ -77,7 +77,7 @@ useHead({
   ],
   script: [
     {
-      key: 'matterdraft-structured-data',
+      key: 'casepacket-structured-data',
       type: 'application/ld+json',
       textContent: JSON.stringify(schema).replace(/</g, '\\u003c'),
     },
@@ -86,7 +86,7 @@ useHead({
 </script>
 
 <template>
-  <div id="top" class="studio-landing">
+  <div id="top" class="casepacket-landing">
     <LandingHeader />
     <main id="main">
       <LandingHero />

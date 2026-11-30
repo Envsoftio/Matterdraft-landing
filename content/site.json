@@ -1,6 +1,6 @@
 {
-  "name": "MatterDraft Studio",
-  "shortName": "MatterDraft",
+  "name": "CasePacket",
+  "shortName": "CasePacket",
   "defaultOrigin": "https://matterdraft.legal",
   "language": "en-IN",
   "advocateSurveyUrl": "https://forms.gle/oZ4ziNTZoQ3QWEoh6",
@@ -10,23 +10,23 @@
   },
   "homepage": {
     "path": "/",
-    "title": "Court Bundle Software for Advocates | MatterDraft Studio",
+    "title": "Court Bundle Software for Advocates | CasePacket",
     "description": "Build court bundles on your computer. Select and order case papers, make scans searchable, and rebuild page numbers, linked indexes and bookmarks when papers change.",
     "markdownPath": "/index.md"
   },
   "socialImage": {
-    "path": "/og/matterdraft-social.jpg",
+    "path": "/og/casepacket-social.jpg",
     "width": 1200,
     "height": 630,
-    "alt": "MatterDraft Studio legal document workspace"
+    "alt": "CasePacket court bundle software for advocates"
   },
-  "summary": "MatterDraft Studio is a desktop app for lawyers, advocates, chambers and legal teams preparing legal documents and indexed court bundles on their computers.",
+  "summary": "CasePacket is a desktop app for lawyers, advocates, chambers and legal teams preparing legal documents and indexed court bundles on their computers.",
   "status": "Production",
   "platforms": ["Windows", "macOS"],
   "faq": [
     {
-      "question": "What is MatterDraft Studio?",
-      "answer": "MatterDraft Studio is a desktop app for advocates, chambers and legal teams. It brings PDF editing, searchable scans and court bundle preparation into one workspace."
+      "question": "What is CasePacket?",
+      "answer": "CasePacket is a desktop app for advocates, chambers and legal teams. It brings PDF editing, searchable scans and court bundle preparation into one workspace."
     },
     {
       "question": "What does an exported court bundle include?",
@@ -34,7 +34,7 @@
       "link": { "label": "See the bundle export preview", "path": "/#export" }
     },
     {
-      "question": "Can MatterDraft Studio make scanned PDFs searchable?",
+      "question": "Can CasePacket make scanned PDFs searchable?",
       "answer": "Yes. OCR adds searchable text to a PDF working copy. Review the recognised text against the original scan.",
       "link": { "label": "Explore the OCR workflow", "path": "/#ocr" }
     },
@@ -44,21 +44,21 @@
       "link": { "label": "Try changing the sample bundle", "path": "/#automation" }
     },
     {
-      "question": "Are case files uploaded to MatterDraft’s servers?",
+      "question": "Are case files uploaded to CasePacket’s servers?",
       "answer": "No. Case files, recognised text and finished bundles stay on your computer. Early access, account services and support run through the website.",
       "link": { "label": "Read the Privacy Policy", "path": "/privacy" }
     },
     {
-      "question": "Which files does MatterDraft Studio encrypt?",
-      "answer": "MatterDraft encrypts files in your local workspace and the .matterdraft backups you save. For a PDF you export separately, choose password protection when you need an encrypted copy. Standard PDF and ZIP exports can be opened without a password.",
-      "link": { "label": "See how MatterDraft protects your files", "path": "/#local-processing" }
+      "question": "Which files does CasePacket encrypt?",
+      "answer": "CasePacket encrypts files in your local workspace and the .casepacket backups you save. Existing .matterdraft backups still open in CasePacket. For a PDF you export separately, choose password protection when you need an encrypted copy. Standard PDF and ZIP exports can be opened without a password.",
+      "link": { "label": "See how CasePacket protects your files", "path": "/#local-processing" }
     },
     {
-      "question": "What platforms does MatterDraft Studio run on?",
-      "answer": "MatterDraft Studio is built for Windows and macOS."
+      "question": "What platforms does CasePacket run on?",
+      "answer": "CasePacket is built for Windows and macOS."
     },
     {
-      "question": "How can I get early access to MatterDraft Studio?",
+      "question": "How can I get early access to CasePacket?",
       "answer": "Check whether early access registration is open. You can sign up without entering payment details. Signups get launch updates and one month free after launch.",
       "link": { "label": "Check early access availability", "path": "/#early-access" }
     }
@@ -75,7 +75,7 @@
     {
       "title": "Keep case files on your computer",
       "anchor": "local-processing",
-      "description": "Process documents on your computer and save encrypted matter backups. MatterDraft encrypts case files and working copies in the local vault."
+      "description": "Process documents on your computer and save encrypted matter backups. CasePacket encrypts case files and working copies in the local vault."
     },
     {
       "title": "Import and organise",
@@ -132,14 +132,14 @@
     {
       "slug": "privacy",
       "title": "Privacy Policy",
-      "description": "How MatterDraft Studio keeps legal files on your device and handles account, early access and support information.",
+      "description": "How CasePacket keeps legal files on your device and handles account, early access and support information.",
       "lastModified": "2026-01-15",
       "markdownPath": "/privacy.md"
     },
     {
       "slug": "terms",
       "title": "Terms and Conditions",
-      "description": "Terms for using the MatterDraft website, account portal and desktop app.",
+      "description": "Terms for using the CasePacket website, account portal and desktop app.",
       "lastModified": "2026-01-15",
       "markdownPath": "/terms.md"
     },

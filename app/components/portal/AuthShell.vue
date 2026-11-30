@@ -6,7 +6,7 @@
       </NuxtLink>
       <div class="my-auto max-w-md">
         <p class="mb-5 text-sm font-semibold uppercase tracking-[.18em] text-blue-200">
-          MatterDraft account
+          CasePacket account
         </p>
         <h1 class="font-heading text-5xl font-bold leading-[1.1] tracking-tight">
           Your account, in one place.
@@ -17,7 +17,7 @@
       </div>
     </aside>
     <main
-      class="portal-auth-main flex min-h-screen items-center justify-center bg-studio-canvas px-5 py-10 sm:px-8"
+      class="portal-auth-main flex min-h-screen items-center justify-center bg-casepacket-canvas px-5 py-10 sm:px-8"
     >
       <ThemeToggle />
       <div class="w-full max-w-[440px]">

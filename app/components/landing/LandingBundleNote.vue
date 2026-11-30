@@ -34,7 +34,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <section class="studio-section bundle-note" aria-labelledby="bundle-note-title">
+  <section class="casepacket-section bundle-note" aria-labelledby="bundle-note-title">
     <div class="frame">
       <h2 id="bundle-note-title" ref="heading" :aria-label="lines.join(' ')">
         <span v-for="line in lines" :key="line" class="bundle-note-line" aria-hidden="true">

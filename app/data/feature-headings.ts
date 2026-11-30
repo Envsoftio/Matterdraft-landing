@@ -27,7 +27,7 @@ export const featureHeadings = {
   collation: {
     title: 'Update page references when case papers change',
     description:
-      'When you rebuild, MatterDraft uses the new document order for page numbers, the linked index and bookmarks. Add two pages below to see where the next document starts.',
+      'When you rebuild, CasePacket uses the new document order for page numbers, the linked index and bookmarks. Add two pages below to see where the next document starts.',
   },
   volumes: {
     title: 'Split a large bundle into volumes',
@@ -42,7 +42,7 @@ export const featureHeadings = {
   local: {
     title: 'Your case files stay on your computer',
     description:
-      'MatterDraft runs OCR, edits PDFs and builds bundles on your computer without uploading your documents, recognised text or finished bundles to our servers.',
+      'CasePacket runs OCR, edits PDFs and builds bundles on your computer without uploading your documents, recognised text or finished bundles to our servers.',
   },
   outputs: {
     title: 'Save the bundle in the formats you need',

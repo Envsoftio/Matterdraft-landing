@@ -149,7 +149,7 @@ import {
             <div class="paper">
               <span class="bookmark-tab"></span>
               <div class="paper-top">
-                <span>MatterDraft</span>
+                <span>CasePacket</span>
                 <span>MD-014</span>
               </div>
               <strong class="paper-title">Court bundle</strong>

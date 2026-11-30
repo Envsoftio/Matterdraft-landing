@@ -18,7 +18,7 @@ export function useLandingExperience() {
       { threshold: 0.05 },
     )
     document
-      .querySelectorAll('.studio-landing .section-heading, .studio-landing [data-enter]')
+      .querySelectorAll('.casepacket-landing .section-heading, .casepacket-landing [data-enter]')
       .forEach((node) => observer?.observe(node))
   })
   onBeforeUnmount(() => observer?.disconnect())

@@ -2,7 +2,7 @@
 import { FormRoot } from 'reka-ui'
 import { authClient } from '~~/lib/auth-client'
 definePageMeta({ layout: false })
-usePrivatePageSeo('Choose password', 'Set a new password for your MatterDraft Studio account.')
+usePrivatePageSeo('Choose password', 'Set a new password for your CasePacket account.')
 const token = String(useRoute().query.token || '')
 const password = ref('')
 const busy = ref(false)

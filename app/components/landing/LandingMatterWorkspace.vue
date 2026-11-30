@@ -32,7 +32,7 @@ function restoreFocus(event: Event) {
 }
 </script>
 <template>
-  <section id="matter-workspace" class="studio-section alt">
+  <section id="matter-workspace" class="casepacket-section alt">
     <div class="frame">
       <SectionHeading v-bind="featureHeadings.workspace" />
       <TabsRoot default-value="Documents" class="matter-table panel" data-enter>
@@ -144,8 +144,12 @@ function restoreFocus(event: Event) {
         "
       >
         <DialogPortal>
-          <DialogOverlay class="studio-overlay" />
-          <DialogContent v-if="inspected" class="studio-dialog" @close-auto-focus="restoreFocus">
+          <DialogOverlay class="casepacket-overlay" />
+          <DialogContent
+            v-if="inspected"
+            class="casepacket-dialog"
+            @close-auto-focus="restoreFocus"
+          >
             <DialogTitle>{{ inspected.name }}.pdf</DialogTitle>
             <DialogDescription>
               {{ categories[inspected.part] }} · {{ inspected.pages }} pages

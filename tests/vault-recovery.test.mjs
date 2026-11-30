@@ -11,7 +11,7 @@ import {
 } from '../server/utils/vault-recovery.ts'
 
 test('recovery encrypts keys, binds them to vault and membership, and audits release', async (t) => {
-  const name = 'DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY'
+  const name = 'CASEPACKET_DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY'
   const original = process.env[name]
   const encryptionKey = randomBytes(32).toString('hex')
   process.env[name] = encryptionKey

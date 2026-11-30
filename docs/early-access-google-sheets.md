@@ -1,6 +1,7 @@
 # Early access → Google Sheets
 
-MatterDraft uses the same path as ProctorPlus: the on-page form posts to a Netlify Function, which validates the request and sends it to a Google Apps Script web app. Keep the Sheet and webhook credentials private.
+CasePacket uses the same path as ProctorPlus: the on-page form posts to a Netlify Function, which validates the request
+and sends it to a Google Apps Script web app. Keep the Sheet and webhook credentials private.
 
 ## Create the Sheet
 
@@ -17,9 +18,11 @@ MatterDraft uses the same path as ProctorPlus: the on-page form posts to a Netli
 
 ## Configure Netlify
 
-1. Set `EARLY_ACCESS_GOOGLE_SHEETS_URL` to the `/exec` URL and `EARLY_ACCESS_GOOGLE_SHEETS_SECRET` to the same secret in Netlify environment variables. Give both **Builds** and **Functions** access. Do not prefix either with `NUXT_PUBLIC_`.
+1. Set `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL` to the `/exec` URL and `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET`
+   to the same secret in Netlify environment variables. Give both **Builds** and **Functions** access. Do not prefix
+   either with `NUXT_PUBLIC_`.
 2. Deploy from the repository using its `netlify.toml` build settings. Netlify includes `netlify/functions/early-access.mjs` as a function. For local verification, set the same variables in `.env`, run `npm run dev`, and open the landing page. A GET to `/.netlify/functions/early-access` reports whether the server is configured without creating a registration.
-3. Complete and publish the MatterDraft privacy policy with the actual Google provider, processing and retention details.
+3. Complete and publish the CasePacket privacy policy with the actual Google provider, processing and retention details.
 4. Submit a test entry on the deployed site. Confirm the success message appears and a matching row is added to **Early Access**. If submission fails, check Netlify Function logs and **Apps Script → Executions**. Remove the test row if appropriate.
 
 The Function accepts only valid names, work emails, listed roles and platforms, and contact consent. The script checks the shared secret and writes the row under a lock. If Apps Script does not confirm the write, the visitor gets an error instead of a success message. Keep the Sheet access limited to the people who manage signups; rotate the secret and redeploy if it leaks.

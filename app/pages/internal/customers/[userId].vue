@@ -56,9 +56,9 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
         </dl>
         <section class="mt-10">
           <h2 class="font-heading text-xl font-semibold">Account memberships</h2>
-          <div class="mt-5 overflow-x-auto border-y border-studio-rule">
+          <div class="mt-5 overflow-x-auto border-y border-casepacket-rule">
             <table v-if="data.memberships.length" class="w-full text-left text-sm">
-              <thead class="bg-studio-tint">
+              <thead class="bg-casepacket-tint">
                 <tr>
                   <th scope="col" class="p-3">Account</th>
                   <th scope="col" class="p-3">Type</th>
@@ -70,7 +70,7 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
                 <tr
                   v-for="membership in data.memberships"
                   :key="membership.accountId"
-                  class="border-t border-studio-rule"
+                  class="border-t border-casepacket-rule"
                 >
                   <td class="p-3 font-semibold">{{ membership.accountName }}</td>
                   <td class="p-3 capitalize">{{ membership.accountType }}</td>
@@ -81,14 +81,14 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
                 </tr>
               </tbody>
             </table>
-            <p v-else class="p-5 text-sm text-studio-muted">
+            <p v-else class="p-5 text-sm text-casepacket-muted">
               This customer has no account memberships.
             </p>
           </div>
         </section>
       </template>
       <div v-else-if="error" role="alert" class="mt-8">
-        <p class="mt-3 text-studio-muted">{{ parseApiError(error).text }}</p>
+        <p class="mt-3 text-casepacket-muted">{{ parseApiError(error).text }}</p>
         <button class="portal-button mt-5" @click="refresh()">Try again</button>
       </div>
     </div>

@@ -48,7 +48,7 @@ function goToPage(nextPage: number) {
     <div class="portal-content">
       <form class="flex max-w-xl flex-col gap-3 sm:flex-row" @submit.prevent="submitSearch">
         <label class="sr-only" for="organisation-search">Search organisations by name</label>
-        <StudioField
+        <CasePacketField
           ><input
             id="organisation-search"
             v-model="searchInput"
@@ -57,7 +57,7 @@ function goToPage(nextPage: number) {
             maxlength="100"
             placeholder="Search organisation name"
             autocomplete="off"
-        /></StudioField>
+        /></CasePacketField>
         <button class="portal-button" type="submit">Search</button>
       </form>
       <div v-if="error" role="alert" class="mt-8">
@@ -65,12 +65,12 @@ function goToPage(nextPage: number) {
         <button class="portal-button-secondary mt-3" @click="refresh()">Try again</button>
       </div>
       <div v-else class="mt-8">
-        <p v-if="pending && !data" role="status" class="text-sm text-studio-muted">
+        <p v-if="pending && !data" role="status" class="text-sm text-casepacket-muted">
           Loading organisations…
         </p>
-        <div v-else-if="data" class="overflow-x-auto border-y border-studio-rule">
+        <div v-else-if="data" class="overflow-x-auto border-y border-casepacket-rule">
           <table class="w-full text-left text-sm">
-            <thead class="bg-studio-tint">
+            <thead class="bg-casepacket-tint">
               <tr>
                 <th scope="col" class="p-3">Organisation</th>
                 <th scope="col" class="p-3">Members</th>
@@ -81,7 +81,7 @@ function goToPage(nextPage: number) {
               <tr
                 v-for="item in data.organisations"
                 :key="item.id"
-                class="border-t border-studio-rule"
+                class="border-t border-casepacket-rule"
               >
                 <td class="p-3 font-semibold">
                   <NuxtLink class="portal-link" :to="`/internal/organisations/${item.id}`">{{
@@ -93,7 +93,7 @@ function goToPage(nextPage: number) {
               </tr>
             </tbody>
           </table>
-          <p v-if="!data.organisations.length" class="p-5 text-sm text-studio-muted">
+          <p v-if="!data.organisations.length" class="p-5 text-sm text-casepacket-muted">
             {{ search ? 'No organisations match this search.' : 'No organisations yet.' }}
           </p>
         </div>

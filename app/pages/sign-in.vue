@@ -5,7 +5,7 @@ import { authClient, desktopSignInClient } from '~~/lib/auth-client'
 import { authReturnTo } from '~/utils/auth-return-to'
 
 definePageMeta({ layout: false })
-usePrivatePageSeo('Sign in', 'Sign in to your MatterDraft Studio account.')
+usePrivatePageSeo('Sign in', 'Sign in to your CasePacket account.')
 const route = useRoute()
 const email = ref('')
 const password = ref('')
@@ -85,7 +85,7 @@ async function submit() {
     if (!result.data?.redirect && !route.query.sig) await navigateTo(returnTo.value || '/portal')
   } catch {
     error.value = desktop.value
-      ? 'We could not open MatterDraft. Return to the desktop app and start sign-in again.'
+      ? 'We could not open CasePacket. Return to the desktop app and start sign-in again.'
       : 'Sign-in is temporarily unavailable. Please try again.'
   } finally {
     busy.value = false
@@ -107,7 +107,7 @@ async function submit() {
         <p class="sign-in-description">
           {{
             desktop
-              ? 'Sign in with your dashboard account to open the MatterDraft desktop app.'
+              ? 'Sign in with your dashboard account to open the CasePacket desktop app.'
               : 'Sign in to continue preparing, organizing, and managing your legal documents.'
           }}
         </p>
@@ -151,14 +151,14 @@ async function submit() {
           </button>
         </FormRoot>
         <p class="sign-in-register">
-          New to MatterDraft?
+          New to CasePacket?
           <NuxtLink class="portal-link" :to="{ path: '/sign-up', query: signUpQuery }">
             Create an account
           </NuxtLink>
         </p>
       </div>
       <footer class="sign-in-footer">
-        <strong>MatterDraft Studio</strong><span aria-hidden="true">·</span>
+        <strong>CasePacket</strong><span aria-hidden="true">·</span>
         <span>Legal document workspace</span>
       </footer>
     </section>

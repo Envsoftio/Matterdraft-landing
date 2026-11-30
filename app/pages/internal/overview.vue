@@ -2,7 +2,7 @@
 import { parseApiError } from '~/utils/api-error'
 
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Super Admin Dashboard', 'Oversee MatterDraft customers and service health.')
+usePrivatePageSeo('Super Admin Dashboard', 'Oversee CasePacket customers and service health.')
 
 const route = useRoute()
 const search = computed(() => (typeof route.query.search === 'string' ? route.query.search : ''))
@@ -83,7 +83,7 @@ async function refreshDashboard() {
             </h2>
             <div class="flex items-center gap-3 text-sm">
               <label for="activity-period">Activity period</label>
-              <StudioSelect
+              <CasePacketSelect
                 id="activity-period"
                 v-model="days"
                 class="portal-input w-auto! normal-case!"
@@ -96,25 +96,25 @@ async function refreshDashboard() {
           </div>
           <dl class="portal-counts mt-0!" :aria-busy="pending">
             <div class="flex flex-col justify-between">
-              <dt class="text-sm text-studio-muted">Total solo accounts</dt>
+              <dt class="text-sm text-casepacket-muted">Total solo accounts</dt>
               <dd class="mt-2 font-heading text-3xl font-semibold tabular-nums">
                 {{ data.counts.personal }}
               </dd>
             </div>
             <div class="flex flex-col justify-between">
-              <dt class="text-sm text-studio-muted">Total law firms</dt>
+              <dt class="text-sm text-casepacket-muted">Total law firms</dt>
               <dd class="mt-2 font-heading text-3xl font-semibold tabular-nums">
                 {{ data.counts.organisations }}
               </dd>
             </div>
             <div class="flex flex-col justify-between">
-              <dt class="text-sm text-studio-muted">Accounts with activity</dt>
+              <dt class="text-sm text-casepacket-muted">Accounts with activity</dt>
               <dd class="mt-2 font-heading text-3xl font-semibold tabular-nums">
                 {{ pending ? '…' : data.counts.activeAccounts }}
               </dd>
             </div>
             <div class="flex flex-col justify-between">
-              <dt class="text-sm text-studio-muted">Tickets opened</dt>
+              <dt class="text-sm text-casepacket-muted">Tickets opened</dt>
               <dd class="mt-2 font-heading text-3xl font-semibold tabular-nums">
                 {{ pending ? '…' : data.counts.newTickets }}
               </dd>
@@ -127,7 +127,7 @@ async function refreshDashboard() {
             <header class="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 id="support-queue" class="font-heading text-xl font-semibold">Needs support</h2>
-                <p class="mt-1 text-sm text-studio-muted">
+                <p class="mt-1 text-sm text-casepacket-muted">
                   {{ data.counts.needsSupport }} awaiting a response or open
                 </p>
               </div>
@@ -135,10 +135,10 @@ async function refreshDashboard() {
                 >All support tickets</NuxtLink
               >
             </header>
-            <p v-if="!data.issues.length" class="mt-5 text-sm text-studio-muted">
+            <p v-if="!data.issues.length" class="mt-5 text-sm text-casepacket-muted">
               No tickets need a response.
             </p>
-            <ul v-else class="mt-4 divide-y divide-studio-rule border-t border-studio-rule">
+            <ul v-else class="mt-4 divide-y divide-casepacket-rule border-t border-casepacket-rule">
               <li v-for="issue in data.issues" :key="issue.id" class="py-3 last:pb-0">
                 <NuxtLink
                   class="portal-link break-words font-semibold"
@@ -146,7 +146,7 @@ async function refreshDashboard() {
                 >
                   {{ issue.subject }}
                 </NuxtLink>
-                <p class="mt-1 break-words text-sm text-studio-muted">
+                <p class="mt-1 break-words text-sm text-casepacket-muted">
                   {{ issue.customerName }} · {{ issue.accountName }} · {{ issue.category }} ·
                   <NuxtTime :datetime="issue.updatedAt" date-style="medium" />
                 </p>
@@ -183,7 +183,7 @@ async function refreshDashboard() {
               </div>
             </dl>
             <p
-              class="mt-4 border-t border-studio-rule pt-3 text-xs leading-relaxed text-studio-muted"
+              class="mt-4 border-t border-casepacket-rule pt-3 text-xs leading-relaxed text-casepacket-muted"
             >
               Checked
               <NuxtTime :datetime="data.checkedAt" date-style="medium" time-style="short" />.
@@ -198,14 +198,14 @@ async function refreshDashboard() {
           class="mt-10 scroll-mt-24"
         >
           <h2 id="accounts-heading" class="font-heading text-xl font-semibold">Account activity</h2>
-          <p class="mt-1 text-sm text-studio-muted">
+          <p class="mt-1 text-sm text-casepacket-muted">
             Account creation, membership changes and customer support messages.
           </p>
           <form class="mt-4 flex flex-col gap-3 sm:flex-row" @submit.prevent="filterActivity()">
             <label class="sr-only" for="activity-search"
               >Search by account name or solo owner's email</label
             >
-            <StudioField
+            <CasePacketField
               ><input
                 id="activity-search"
                 v-model="searchInput"
@@ -213,9 +213,9 @@ async function refreshDashboard() {
                 type="search"
                 maxlength="100"
                 placeholder="Account name or solo email"
-            /></StudioField>
+            /></CasePacketField>
             <label class="sr-only" for="activity-type">Account type</label>
-            <StudioSelect
+            <CasePacketSelect
               id="activity-type"
               v-model="typeInput"
               class="portal-input normal-case! sm:w-auto!"
@@ -234,13 +234,13 @@ async function refreshDashboard() {
               Try again
             </button>
           </div>
-          <p v-else-if="loadingActivity" role="status" class="mt-4 text-sm text-studio-muted">
+          <p v-else-if="loadingActivity" role="status" class="mt-4 text-sm text-casepacket-muted">
             Loading account activity…
           </p>
-          <p v-else-if="!activity?.accounts.length" class="mt-4 text-sm text-studio-muted">
+          <p v-else-if="!activity?.accounts.length" class="mt-4 text-sm text-casepacket-muted">
             {{ search || type ? 'No accounts match this search.' : 'No customer accounts yet.' }}
           </p>
-          <ul v-else class="mt-5 divide-y divide-studio-rule border-y border-studio-rule">
+          <ul v-else class="mt-5 divide-y divide-casepacket-rule border-y border-casepacket-rule">
             <li
               v-for="account in activity.accounts"
               :key="account.id"
@@ -253,12 +253,12 @@ async function refreshDashboard() {
                 >
                   {{ account.name }}
                 </NuxtLink>
-                <p class="mt-0.5 text-sm text-studio-muted">
+                <p class="mt-0.5 text-sm text-casepacket-muted">
                   {{ account.accountType === 'personal' ? 'Solo advocate' : 'Law firm' }}
                 </p>
               </div>
-              <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-studio-muted">
-                <span v-if="account.needsSupport" class="font-semibold text-studio-heading"
+              <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-casepacket-muted">
+                <span v-if="account.needsSupport" class="font-semibold text-casepacket-heading"
                   >{{ account.needsSupport }} need support</span
                 >
                 <span
@@ -290,7 +290,7 @@ async function refreshDashboard() {
           </nav>
         </section>
       </template>
-      <p v-else-if="pending" role="status" class="mt-8 text-sm text-studio-muted">
+      <p v-else-if="pending" role="status" class="mt-8 text-sm text-casepacket-muted">
         Loading dashboard…
       </p>
     </div>

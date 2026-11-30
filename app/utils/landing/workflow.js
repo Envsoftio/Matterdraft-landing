@@ -2,7 +2,7 @@
  * @param {import("./lifecycle").LandingScope} scope
  */
 export function mountWorkflowExamples(scope) {
-  /* MatterDraft — illustrative legal-workflow demonstrations.
+  /* CasePacket — illustrative legal-workflow demonstrations.
    All examples run in this page. They do not open, process, upload or export
    the visitor's documents. */
   ;(() => {

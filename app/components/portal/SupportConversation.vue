@@ -121,7 +121,7 @@ async function changeStatus() {
       </div>
       <div v-else-if="pending && !data" role="status">Loading conversation…</div>
       <div v-else-if="data" :class="{ 'customer-conversation': !staff }">
-        <p v-if="staff" class="mt-2 text-sm text-studio-muted">
+        <p v-if="staff" class="mt-2 text-sm text-casepacket-muted">
           {{ data.ticket.accountName }} · {{ data.ticket.creatorEmail }}
         </p>
         <form
@@ -131,7 +131,7 @@ async function changeStatus() {
         >
           <div>
             <label class="portal-label" for="ticket-status">Status</label
-            ><StudioSelect
+            ><CasePacketSelect
               id="ticket-status"
               v-model="status"
               class="portal-input"
@@ -150,7 +150,7 @@ async function changeStatus() {
           class="mt-9 max-w-3xl"
           :class="{ 'support-thread': !staff }"
         >
-          <p v-if="data.hasMoreMessages" class="text-sm text-studio-muted">
+          <p v-if="data.hasMoreMessages" class="text-sm text-casepacket-muted">
             Showing the 500 most recent messages.
           </p>
           <ol class="mt-4 space-y-4" :class="{ 'support-messages': !staff }">
@@ -162,7 +162,7 @@ async function changeStatus() {
             >
               <p class="text-sm font-semibold">
                 {{ message.authorType === 'staff' ? 'Support' : staff ? 'Customer' : 'You' }}
-                <span class="font-normal text-studio-muted"
+                <span class="font-normal text-casepacket-muted"
                   ><template v-if="staff">· </template
                   ><NuxtTime :datetime="message.createdAt" date-style="short" time-style="medium"
                 /></span>
@@ -178,7 +178,7 @@ async function changeStatus() {
           @submit.prevent="reply"
         >
           <label class="portal-label" for="ticket-reply">Reply</label
-          ><StudioField>
+          ><CasePacketField>
             <textarea
               id="ticket-reply"
               v-model="body"
@@ -188,8 +188,8 @@ async function changeStatus() {
               required
               maxlength="10000"
             />
-          </StudioField>
-          <p id="reply-privacy" class="mt-1 text-xs text-studio-muted">
+          </CasePacketField>
+          <p id="reply-privacy" class="mt-1 text-xs text-casepacket-muted">
             Replies are visible to the ticket creator and support staff. Keep case files and
             confidential matter details out of replies.
           </p>
@@ -204,7 +204,7 @@ async function changeStatus() {
             Check conversation
           </button>
         </form>
-        <p v-else class="mt-8 text-sm text-studio-muted">
+        <p v-else class="mt-8 text-sm text-casepacket-muted">
           This ticket is {{ data.ticket.status }}. Replies are unavailable.
         </p>
         <p

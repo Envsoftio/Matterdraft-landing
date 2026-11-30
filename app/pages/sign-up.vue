@@ -4,7 +4,7 @@ import { authClient } from '~~/lib/auth-client'
 import { authReturnTo } from '~/utils/auth-return-to'
 
 definePageMeta({ layout: false })
-usePrivatePageSeo('Create account', 'Create a MatterDraft Studio account with your email address.')
+usePrivatePageSeo('Create account', 'Create a CasePacket account with your email address.')
 const route = useRoute()
 const router = useRouter()
 const signInQuery = computed(() =>
@@ -47,9 +47,7 @@ async function submit() {
   <PortalAuthShell>
     <p class="portal-eyebrow">Get started</p>
     <h2 class="portal-auth-title">Create your account</h2>
-    <p class="portal-auth-intro">
-      Create your login to use MatterDraft on your own or with a firm.
-    </p>
+    <p class="portal-auth-intro">Create your login to use CasePacket on your own or with a firm.</p>
     <FormRoot class="mt-9 space-y-5" method="post" @submit.prevent="submit">
       <PortalAuthField id="name" v-model="name" label="Full name" autocomplete="name" required />
       <PortalAuthField
@@ -75,7 +73,7 @@ async function submit() {
         {{ busy ? 'Creating account…' : 'Create account' }}
       </button>
     </FormRoot>
-    <p class="mt-7 text-center text-sm text-studio-muted">
+    <p class="mt-7 text-center text-sm text-casepacket-muted">
       Already have an account? <NuxtLink class="portal-link" :to="signIn">Sign in</NuxtLink>
     </p>
   </PortalAuthShell>

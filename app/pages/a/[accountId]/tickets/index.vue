@@ -2,7 +2,7 @@
 import { parseApiError } from '~/utils/api-error'
 import { supportCategoryLabel, supportStatusLabel } from '~/utils/support-labels'
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Support', 'Open and manage support tickets for your MatterDraft account.')
+usePrivatePageSeo('Support', 'Open and manage support tickets for your CasePacket account.')
 const route = useRoute()
 const router = useRouter()
 const accountId = computed(() => String(route.params.accountId))
@@ -160,7 +160,7 @@ async function checkTickets() {
           <div class="customer-panel-body">
             <div class="customer-field">
               <label for="ticket-category" class="title-4">Category</label>
-              <StudioSelect
+              <CasePacketSelect
                 id="ticket-category"
                 v-model="category"
                 :disabled="busy || uncertain"
@@ -170,7 +170,7 @@ async function checkTickets() {
             </div>
             <div class="customer-field">
               <label for="ticket-subject" class="title-4">Subject</label>
-              <StudioField
+              <CasePacketField
                 ><input
                   id="ticket-subject"
                   v-model="subject"
@@ -178,11 +178,11 @@ async function checkTickets() {
                   class="portal-input"
                   required
                   maxlength="120"
-              /></StudioField>
+              /></CasePacketField>
             </div>
             <div class="customer-field">
               <label for="ticket-body" class="title-4">Description</label>
-              <StudioField>
+              <CasePacketField>
                 <textarea
                   id="ticket-body"
                   v-model="body"
@@ -192,7 +192,7 @@ async function checkTickets() {
                   required
                   maxlength="10000"
                 />
-              </StudioField>
+              </CasePacketField>
               <p id="ticket-privacy" class="customer-muted caption-5">
                 Up to 10,000 characters. Do not include documents or private matter content.
               </p>

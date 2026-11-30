@@ -12,38 +12,38 @@ function accountEmailContent(email: AccountEmail) {
   switch (email.kind) {
     case 'verification':
       return {
-        subject: 'Verify your MatterDraft email',
-        preheader: 'Finish setting up your MatterDraft account.',
+        subject: 'Verify your CasePacket email',
+        preheader: 'Finish setting up your CasePacket account.',
         heading: 'Verify your email address',
-        message: 'Confirm this email address before signing in to MatterDraft Studio.',
+        message: 'Confirm this email address before signing in to CasePacket.',
         action: 'Verify email address',
-        footer: 'If you didn’t create a MatterDraft account, you can ignore this email.',
+        footer: 'If you didn’t create a CasePacket account, you can ignore this email.',
       }
     case 'password-reset':
       return {
-        subject: 'Reset your MatterDraft password',
-        preheader: 'Choose a new password for your MatterDraft account.',
+        subject: 'Reset your CasePacket password',
+        preheader: 'Choose a new password for your CasePacket account.',
         heading: 'Reset your password',
-        message: 'We received a request to reset the password for your MatterDraft account.',
+        message: 'We received a request to reset the password for your CasePacket account.',
         action: 'Choose a new password',
         footer: 'If you didn’t request a password reset, you can ignore this email.',
       }
     case 'welcome':
       return {
-        subject: 'Welcome to MatterDraft Studio',
+        subject: 'Welcome to CasePacket',
         preheader: 'Your email is verified. Open your workspace to get started.',
-        heading: 'Welcome to MatterDraft Studio',
+        heading: 'Welcome to CasePacket',
         message:
-          'Your email address is verified and your account is ready. Sign in to download MatterDraft Studio and start organising case papers, making scans searchable, and building indexed court bundles on your computer.',
+          'Your email address is verified and your account is ready. Sign in to download CasePacket and start organising case papers, making scans searchable, and building indexed court bundles on your computer.',
         action: 'Open your workspace',
-        footer: 'For help getting started, open Support in your MatterDraft workspace.',
+        footer: 'For help getting started, open Support in your CasePacket workspace.',
       }
     case 'invitation':
       return {
         subject: `Invitation to ${email.organisationName}`,
-        preheader: 'An organisation has invited you to join MatterDraft Studio.',
+        preheader: 'An organisation has invited you to join CasePacket.',
         heading: 'Join an organisation',
-        message: 'You’ve been invited to join this organisation in MatterDraft Studio.',
+        message: 'You’ve been invited to join this organisation in CasePacket.',
         action: 'Review invitation',
         footer: 'If you weren’t expecting this invitation, you can ignore this email.',
         organisationName: email.organisationName,
@@ -51,7 +51,7 @@ function accountEmailContent(email: AccountEmail) {
     case 'ownership-transfer':
       return {
         subject: `Ownership transfer for ${email.organisationName}`,
-        preheader: 'Review a request to become the owner of a MatterDraft organisation.',
+        preheader: 'Review a request to become the owner of a CasePacket organisation.',
         heading: 'Review ownership transfer',
         message:
           'If you accept, you’ll become the organisation’s owner and the current owner will become an admin.',

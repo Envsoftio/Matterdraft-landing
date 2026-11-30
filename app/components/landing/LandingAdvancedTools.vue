@@ -38,7 +38,7 @@ const tools = [
 ] as const
 </script>
 <template>
-  <section id="production-tools" class="studio-section alt">
+  <section id="production-tools" class="casepacket-section alt">
     <div class="frame">
       <SectionHeading v-bind="featureHeadings.tools" layout="center" />
       <div class="utility-grid" data-enter>
@@ -49,7 +49,7 @@ const tools = [
             <small>{{ caption }}</small>
           </PopoverTrigger>
           <PopoverPortal>
-            <PopoverContent :side-offset="6" class="studio-popover">
+            <PopoverContent :side-offset="6" class="casepacket-popover">
               <strong>{{ name }}</strong>
               <p>{{ detail }}</p>
               <PopoverClose aria-label="Close details"><X :size="15" /></PopoverClose>

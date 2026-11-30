@@ -49,7 +49,7 @@ function save() {
 }
 </script>
 <template>
-  <section id="validation" class="studio-section alt">
+  <section id="validation" class="casepacket-section alt">
     <div class="frame validation-grid">
       <div>
         <SectionHeading v-bind="featureHeadings.validation" layout="stack" />
@@ -97,31 +97,31 @@ function save() {
         "
       >
         <DialogPortal>
-          <DialogOverlay class="studio-overlay" />
+          <DialogOverlay class="casepacket-overlay" />
           <DialogContent
             v-if="editing !== null"
-            class="studio-dialog"
+            class="casepacket-dialog"
             @close-auto-focus="restoreFocus"
           >
             <DialogTitle>{{ findings[editing]?.action }}</DialogTitle>
             <DialogDescription>Update this finding in the sample bundle.</DialogDescription>
             <form @submit.prevent="save">
               <Label for="finding-value">{{ findings[editing]?.label }}</Label>
-              <StudioSelect
+              <CasePacketSelect
                 v-if="editing === 1"
                 id="finding-value"
                 v-model="input"
                 :options="categories"
                 placeholder="Choose a category"
               />
-              <StudioField v-else
+              <CasePacketField v-else
                 ><input
                   id="finding-value"
                   v-model="input"
                   :type="editing === 0 ? 'date' : 'number'"
                   :min="editing === 2 ? 1 : undefined"
                   required
-              /></StudioField>
+              /></CasePacketField>
               <div class="dialog-actions">
                 <DialogClose class="action secondary" type="button">Cancel</DialogClose>
                 <button class="action primary" :disabled="!input">Save change</button>

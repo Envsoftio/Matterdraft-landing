@@ -4,22 +4,22 @@ import SectionHeading from './SectionHeading.vue'
 const protections = [
   [
     'Encrypted workspace',
-    'MatterDraft encrypts case files and working copies stored in your local vault.',
+    'CasePacket encrypts case files and working copies stored in your local vault.',
   ],
   [
     'Encrypted matter backups',
-    'Save a .matterdraft backup and restore it with the PIN or recovery key used to protect it.',
+    'Save a .casepacket backup and restore it with the PIN or recovery key used to protect it.',
   ],
   ['Originals stay intact', 'Edit working copies while keeping the files you imported intact.'],
 ]
 </script>
 <template>
-  <section id="local-processing" class="studio-section">
+  <section id="local-processing" class="casepacket-section">
     <div class="frame two-col local-grid">
       <div>
         <SectionHeading v-bind="featureHeadings.local" layout="stack" />
         <NuxtLink
-          class="mt-3 inline-block text-sm text-studio-accent underline underline-offset-4"
+          class="mt-3 inline-block text-sm text-casepacket-accent underline underline-offset-4"
           to="/privacy"
         >
           Read the Privacy Policy

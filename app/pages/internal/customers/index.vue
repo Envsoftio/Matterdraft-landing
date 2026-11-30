@@ -56,7 +56,7 @@ function goToPage(nextPage: number) {
     <div class="portal-content">
       <form class="flex max-w-xl flex-col gap-3 sm:flex-row" @submit.prevent="submitSearch">
         <label class="sr-only" for="customer-search">Search by name or email</label>
-        <StudioField
+        <CasePacketField
           ><input
             id="customer-search"
             v-model="searchInput"
@@ -65,7 +65,7 @@ function goToPage(nextPage: number) {
             maxlength="100"
             placeholder="Search name or email"
             autocomplete="off"
-        /></StudioField>
+        /></CasePacketField>
         <button class="portal-button" type="submit">Search</button>
       </form>
 
@@ -74,12 +74,12 @@ function goToPage(nextPage: number) {
         <button class="portal-button-secondary mt-3" @click="refresh()">Try again</button>
       </div>
       <div v-else class="mt-8">
-        <p v-if="pending && !data" role="status" class="text-sm text-studio-muted">
+        <p v-if="pending && !data" role="status" class="text-sm text-casepacket-muted">
           Loading customers…
         </p>
-        <div v-else-if="data" class="overflow-x-auto border-y border-studio-rule">
+        <div v-else-if="data" class="overflow-x-auto border-y border-casepacket-rule">
           <table class="w-full text-left text-sm">
-            <thead class="bg-studio-tint">
+            <thead class="bg-casepacket-tint">
               <tr>
                 <th scope="col" class="p-3">Customer</th>
                 <th scope="col" class="p-3">Email</th>
@@ -91,7 +91,7 @@ function goToPage(nextPage: number) {
               <tr
                 v-for="customer in data.customers"
                 :key="customer.id"
-                class="border-t border-studio-rule"
+                class="border-t border-casepacket-rule"
               >
                 <td class="p-3 font-semibold">
                   <NuxtLink class="portal-link" :to="`/internal/customers/${customer.id}`">{{
@@ -100,7 +100,7 @@ function goToPage(nextPage: number) {
                 </td>
                 <td class="p-3">
                   {{ customer.email
-                  }}<span v-if="!customer.emailVerified" class="ml-2 text-xs text-studio-muted"
+                  }}<span v-if="!customer.emailVerified" class="ml-2 text-xs text-casepacket-muted"
                     >Unverified</span
                   >
                 </td>
@@ -109,7 +109,7 @@ function goToPage(nextPage: number) {
               </tr>
             </tbody>
           </table>
-          <p v-if="!data.customers.length" class="p-5 text-sm text-studio-muted">
+          <p v-if="!data.customers.length" class="p-5 text-sm text-casepacket-muted">
             {{ search ? 'No customers match this search.' : 'No customers yet.' }}
           </p>
         </div>

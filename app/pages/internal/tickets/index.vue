@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { parseApiError } from '~/utils/api-error'
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('Support tickets', 'Review the MatterDraft support queue.')
+usePrivatePageSeo('Support tickets', 'Review the CasePacket support queue.')
 const route = useRoute()
 const searchInput = ref(typeof route.query.search === 'string' ? route.query.search : '')
 const search = computed(() => (typeof route.query.search === 'string' ? route.query.search : ''))
@@ -35,14 +35,14 @@ function goToPage(next: number) {
     <div class="portal-content">
       <form class="flex max-w-xl flex-col gap-3 sm:flex-row" @submit.prevent="submitSearch">
         <label class="sr-only" for="ticket-search">Search tickets</label
-        ><StudioField
+        ><CasePacketField
           ><input
             id="ticket-search"
             v-model="searchInput"
             class="portal-input flex-1"
             type="search"
             maxlength="100"
-            placeholder="Subject, account or customer email" /></StudioField
+            placeholder="Subject, account or customer email" /></CasePacketField
         ><button class="portal-button">Search</button>
       </form>
       <div v-if="error" role="alert" class="mt-8">
@@ -51,15 +51,15 @@ function goToPage(next: number) {
       </div>
       <div v-else class="mt-8" aria-live="polite">
         <p v-if="pending && !data" role="status">Loading tickets…</p>
-        <p v-else-if="!data?.tickets.length" class="text-sm text-studio-muted">
+        <p v-else-if="!data?.tickets.length" class="text-sm text-casepacket-muted">
           {{ search ? 'No tickets match this search.' : 'No tickets yet.' }}
         </p>
-        <ul v-else class="divide-y divide-studio-rule border-y border-studio-rule">
+        <ul v-else class="divide-y divide-casepacket-rule border-y border-casepacket-rule">
           <li v-for="ticket in data.tickets" :key="ticket.id" class="py-4">
             <NuxtLink class="portal-link font-semibold" :to="`/internal/tickets/${ticket.id}`">{{
               ticket.subject
             }}</NuxtLink>
-            <p class="mt-1 text-sm text-studio-muted">
+            <p class="mt-1 text-sm text-casepacket-muted">
               {{ ticket.accountName }} · {{ ticket.creatorEmail }} ·
               {{ ticket.status.replaceAll('_', ' ') }} ·
               <NuxtTime :datetime="ticket.updatedAt" date-style="short" />

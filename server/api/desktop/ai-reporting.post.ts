@@ -3,10 +3,11 @@ import { client } from '../../../lib/db'
 import { updateAiReporting } from '../../utils/ai-reporting'
 import { applicationFailure, applicationRoute } from '../../utils/application-error'
 import { readJsonBytes } from '../../utils/json-request'
+import { casePacketEnv } from '../../../lib/casepacket-env.mjs'
 
 export default applicationRoute('/api/desktop/ai-reporting', async (event) => {
   setHeader(event, 'Cache-Control', 'private, no-store')
-  if (process.env.MATTERDRAFT_AI_REPORTING_ENABLED !== 'true') applicationFailure(503)
+  if (casePacketEnv('AI_REPORTING_ENABLED') !== 'true') applicationFailure(503)
   const authorization = getHeader(event, 'authorization')
   if (!authorization || !/^Bearer [^\s,]+$/i.test(authorization)) applicationFailure(401)
   const profile = await auth.api.oauth2UserInfo({ headers: new Headers({ authorization }) })

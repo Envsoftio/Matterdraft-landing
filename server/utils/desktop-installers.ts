@@ -1,11 +1,13 @@
 import type { DesktopDownloadPlatform } from '../../lib/desktop-download-platforms'
 import { applicationFailure } from './application-error.ts'
 import {
+  desktopReleaseBrands,
   findReleaseAsset,
   isPublishedRelease,
   readGithubReleaseJson,
   unsignedReleaseTag,
   type GithubAsset,
+  type GithubRelease,
 } from './desktop-releases.ts'
 
 type Installer = {
@@ -16,6 +18,7 @@ type Installer = {
   extension: 'dmg' | 'exe' | 'AppImage'
   unsigned: true
   releaseTag: string
+  macAppBundle?: (typeof desktopReleaseBrands)[number]['macAppBundle']
   asset: GithubAsset
 }
 
@@ -47,6 +50,32 @@ const installerPackages = {
 
 let cached: { expires: number; installers: Installer[] } | undefined
 
+function completeInstallers(release: GithubRelease): Installer[] | undefined {
+  const version = release.tag_name.slice(1).split('-')[0]
+  if (!version) return
+  const suffix = release.prerelease ? '-unsigned' : ''
+  for (const { prefix, macAppBundle } of desktopReleaseBrands) {
+    const installers = Object.entries(installerPackages).map(([platform, config]) => {
+      const name = `${prefix}-${version}-${config.label}${suffix}.${config.extension}`
+      const asset = findReleaseAsset(release, name)
+      if (!asset) return null
+      const mac = platform.startsWith('macos-')
+      return {
+        platform: platform as DesktopDownloadPlatform,
+        version,
+        requirements: config.requirements,
+        notarized: mac ? false : null,
+        extension: config.extension,
+        unsigned: true as const,
+        releaseTag: release.tag_name,
+        ...(mac && { macAppBundle }),
+        asset,
+      }
+    })
+    if (installers.every((entry) => entry !== null)) return installers
+  }
+}
+
 export async function getDesktopInstallers(): Promise<Installer[]> {
   if (cached && cached.expires > Date.now()) return cached.installers
 
@@ -59,27 +88,10 @@ export async function getDesktopInstallers(): Promise<Installer[]> {
     .sort((a, b) => Number(b.tag_name.split('.').at(-1)) - Number(a.tag_name.split('.').at(-1)))
 
   for (const release of candidates) {
-    const version = release.tag_name.slice(1).split('-')[0]
-    const suffix = release.prerelease ? '-unsigned' : ''
-    const installers = Object.entries(installerPackages).map(([platform, config]) => {
-      const name = `MatterDraft-Studio-${version}-${config.label}${suffix}.${config.extension}`
-      const asset = findReleaseAsset(release, name)
-      if (!asset) return null
-      return {
-        platform: platform as DesktopDownloadPlatform,
-        version,
-        requirements: config.requirements,
-        notarized: platform.startsWith('macos-') ? false : null,
-        extension: config.extension,
-        unsigned: true,
-        releaseTag: release.tag_name,
-        asset,
-      }
-    })
-    if (installers.every((entry) => entry !== null)) {
-      const complete = installers as Installer[]
-      cached = { expires: Date.now() + 5 * 60_000, installers: complete }
-      return complete
+    const installers = completeInstallers(release)
+    if (installers) {
+      cached = { expires: Date.now() + 5 * 60_000, installers }
+      return installers
     }
   }
 

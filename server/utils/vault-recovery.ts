@@ -1,13 +1,14 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
 import type { Client } from '@libsql/client'
 import { applicationFailure } from './application-error.ts'
+import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 
 type VaultIdentity = { accountId: string; userId: string; vaultId: string }
 const attemptWindow = 15 * 60 * 1000
 const attemptLimit = 8
 
 function encryptionKey() {
-  const secret = process.env.DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY
+  const secret = casePacketEnv('DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY')
   if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) applicationFailure(503)
   return Buffer.from(secret, 'hex')
 }
