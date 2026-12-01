@@ -5,5 +5,8 @@
 [build.environment]
   NITRO_PRESET = "netlify"
 
+[context.production.environment]
+  CASEPACKET_SITE_URL = "https://casepacket.legal"
+
 [functions]
   directory = "netlify/functions"
