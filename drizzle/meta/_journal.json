@@ -267,6 +267,20 @@
       "when": 1796122800001,
       "tag": "0040_desktop_model_publications",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1796148600000,
+      "tag": "0041_restore_published_desktop_client",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1796148600001,
+      "tag": "0042_retire_matterdraft_desktop_client",
+      "breakpoints": true
     }
   ]
 }

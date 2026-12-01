@@ -7,15 +7,13 @@ if (
 }
 
 const tag = 'v0.1.1-unsigned.7'
+const installerTag = process.env.CASEPACKET_PORTAL_CHECK_STABLE_INSTALLERS === '1' ? 'v0.1.2' : tag
+const installerVersion = installerTag.slice(1).split('-')[0]
 const api = 'https://api.github.com/repos/Envsoftio/advocate_app'
-const cdn = `https://release-assets.githubusercontent.com/${tag}/`
 process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-only'
-const names = [
-  'CasePacket-0.1.1-macOS-arm64.dmg',
-  'CasePacket-0.1.1-macOS-x64.dmg',
-  'CasePacket-0.1.1-Windows-x64.exe',
-  'CasePacket-0.1.1-Linux-x64.AppImage',
-]
+const names = ['macOS-arm64.dmg', 'macOS-x64.dmg', 'Windows-x64.exe', 'Linux-x64.AppImage'].map(
+  (name) => `CasePacket-${installerVersion}-${name}`,
+)
 const bytes = 'isolated GitHub release fixture'
 const updateNames = {
   'darwin-aarch64': 'macOS-arm64.app.tar.gz',
@@ -36,7 +34,7 @@ const updates = Object.values(updateNames).map((name, index) => ({
 }))
 const metadata = { name: 'latest.json', id: 20, size: 200 }
 const release = {
-  tag_name: tag,
+  tag_name: installerTag,
   draft: false,
   prerelease: false,
   assets: names.map((name, index) => ({ name, size: Buffer.byteLength(bytes), id: index + 1 })),
@@ -55,7 +53,11 @@ globalThis.fetch = async (input, options) => {
       content: Buffer.from(JSON.stringify(manifest)).toString('base64'),
     })
   if (url.href === api + '/releases/tags/' + tag)
-    return Response.json({ ...release, assets: [...release.assets, ...updates, metadata] })
+    return Response.json({
+      ...release,
+      tag_name: tag,
+      assets: [...release.assets, ...updates, metadata],
+    })
   if (url.href.startsWith(api + '/releases/assets/')) {
     const asset = [...release.assets, ...updates, metadata].find(
       ({ id }) => id === Number(url.pathname.split('/').at(-1)),
@@ -63,7 +65,10 @@ globalThis.fetch = async (input, options) => {
     if (asset && options?.headers?.Accept === 'application/octet-stream') {
       if (asset.id === metadata.id) return Response.json(manifest)
       if (asset.id === 1) return new Response(bytes)
-      return Response.redirect(cdn + asset.name)
+      const assetTag = asset.id < 10 ? installerTag : tag
+      return Response.redirect(
+        `https://release-assets.githubusercontent.com/${assetTag}/${asset.name}`,
+      )
     }
     return new Response(null, { status: 404 })
   }

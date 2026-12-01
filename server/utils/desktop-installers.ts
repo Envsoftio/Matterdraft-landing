@@ -7,6 +7,7 @@ import {
   findReleaseAsset,
   isPublishedRelease,
   readGithubReleaseJson,
+  stableReleaseTag,
   unsignedReleaseTag,
   type GithubAsset,
   type GithubRelease,
@@ -18,7 +19,7 @@ type Installer = {
   requirements: string
   notarized: boolean | null
   extension: 'dmg' | 'exe' | 'AppImage'
-  unsigned: true
+  unsigned: boolean
   releaseTag: string
   macAppBundle?: 'CasePacket.app'
   asset: GithubAsset
@@ -48,6 +49,7 @@ let cached: { expires: number; installers: Installer[] } | undefined
 function completeInstallers(release: GithubRelease): Installer[] | undefined {
   const version = release.tag_name.slice(1).split('-')[0]
   if (!version) return
+  const unsigned = unsignedReleaseTag.test(release.tag_name)
   const suffix = release.prerelease ? '-unsigned' : ''
   const installers = Object.entries(installerPackages).map(([key, config]): Installer | null => {
     const platform = key as DesktopDownloadPlatform
@@ -60,9 +62,9 @@ function completeInstallers(release: GithubRelease): Installer[] | undefined {
       platform,
       version,
       requirements: config.requirements,
-      notarized: mac ? false : null,
+      notarized: mac ? !unsigned : null,
       extension,
-      unsigned: true,
+      unsigned,
       releaseTag: release.tag_name,
       ...(mac && { macAppBundle: 'CasePacket.app' }),
       asset,
@@ -77,12 +79,15 @@ export async function getDesktopInstallers(): Promise<Installer[]> {
   const releases = await readGithubReleaseJson('/releases?per_page=30')
   if (!Array.isArray(releases)) applicationFailure(503)
 
-  const candidates = releases
-    .filter(isPublishedRelease)
+  const published = releases.filter(isPublishedRelease)
+  const stable = published
+    .filter((release) => !release.prerelease && stableReleaseTag.test(release.tag_name))
+    .sort((a, b) => b.tag_name.localeCompare(a.tag_name, 'en', { numeric: true }))
+  const unsigned = published
     .filter((release) => unsignedReleaseTag.test(release.tag_name))
     .sort((a, b) => Number(b.tag_name.split('.').at(-1)) - Number(a.tag_name.split('.').at(-1)))
 
-  for (const release of candidates) {
+  for (const release of [...stable, ...unsigned]) {
     const installers = completeInstallers(release)
     if (installers) {
       cached = { expires: Date.now() + 5 * 60_000, installers }

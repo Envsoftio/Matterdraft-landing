@@ -12,9 +12,10 @@ export async function isRegisteredDesktopClient(clientId: string, requestedRedir
     return false
   const { rows } = await client.execute({
     sql: `SELECT redirect_uris FROM oauth_client c
-      WHERE c.client_id = ? AND c.name = 'CasePacket Desktop'
+      WHERE c.id = c.client_id AND c.client_id = ? AND c.name = 'CasePacket Desktop'
         AND c.disabled = 0
         AND c.application_type = 'native' AND c.token_endpoint_auth_method = 'none'
+        AND c.require_pkce = 1
         AND EXISTS (SELECT 1 FROM audit_event a WHERE a.event_type = 'oauth_client.register'
           AND a.subject_type = 'oauth_client' AND a.subject_id = c.client_id)`,
     args: [clientId],

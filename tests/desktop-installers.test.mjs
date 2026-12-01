@@ -14,7 +14,19 @@ function release(run, prerelease, brand = 'CasePacket') {
   return { tag_name: tag, draft: false, prerelease, assets }
 }
 
-test('Desktop downloads prefer the complete regular release and omit legacy packages', async (t) => {
+function stableRelease(run, version) {
+  const fixture = release(run, false)
+  return {
+    ...fixture,
+    tag_name: `v${version}`,
+    assets: fixture.assets.map((asset) => ({
+      ...asset,
+      name: asset.name.replace('0.1.1', version),
+    })),
+  }
+}
+
+test('Desktop downloads prefer complete stable installers and omit legacy packages', async (t) => {
   const token = process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
   process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
   t.after(() => {
@@ -26,10 +38,18 @@ test('Desktop downloads prefer the complete regular release and omit legacy pack
   const incomplete = release(9, false)
   incomplete.assets.pop()
   const draft = { ...release(10, false), draft: true }
-  const stable = { ...release(11, false), tag_name: 'v0.1.2' }
+  const olderStable = stableRelease(11, '0.1.9')
+  const stable = stableRelease(12, '0.1.10')
+  const incompleteStable = stableRelease(13, '0.1.11')
+  incompleteStable.assets.pop()
+  const prerelease = { ...stableRelease(14, '0.1.12'), prerelease: true }
   const fixtures = [
-    [current, [legacy, incomplete, current, draft, stable]],
-    [null, [legacy, incomplete, draft, stable]],
+    [
+      stable,
+      [legacy, incomplete, current, draft, olderStable, stable, incompleteStable, prerelease],
+    ],
+    [current, [legacy, incomplete, current, draft, incompleteStable]],
+    [null, [legacy, incomplete, draft, incompleteStable]],
   ]
   for (const [chosen, releases] of fixtures) {
     const scenario = chosen?.tag_name || 'empty'
@@ -50,8 +70,12 @@ test('Desktop downloads prefer the complete regular release and omit legacy pack
         installers.map((installer) => installer.asset),
         chosen?.assets ?? [],
       )
-      assert.ok(installers.every((installer) => installer.unsigned))
-      if (chosen) assert.equal(installers[0].macAppBundle, 'CasePacket.app')
+      if (chosen) {
+        const unsigned = chosen.tag_name.includes('-unsigned.')
+        assert.ok(installers.every((installer) => installer.unsigned === unsigned))
+        assert.equal(installers[0].macAppBundle, 'CasePacket.app')
+        assert.equal(installers[0].notarized, !unsigned)
+      }
       const { listDesktopInstallers } = await import(
         `../server/utils/desktop-installers.ts?${scenario}`
       )
@@ -69,7 +93,7 @@ test('installer preflight requires the tested CasePacket release and reachable i
   })
   const upstream = 'https://api.github.com/repos/Envsoftio/advocate_app'
   const cdn = 'https://release-assets.githubusercontent.com/fixture/'
-  const published = release(24, false)
+  const published = stableRelease(24, '0.1.2')
   const tag = published.tag_name
   const probes = []
   let cdnStatus = 206
@@ -112,6 +136,7 @@ test('installer preflight requires the tested CasePacket release and reachable i
     [tag, []],
     [tag, installers.slice(1)],
     [tag, previous],
+    [tag, installers.map((installer) => ({ ...installer, unsigned: true }))],
     ['v0.1.1-unsigned.25', installers],
   ]) {
     await assert.rejects(verifyInstallerAvailability(expectedTag, feed), /must select the tested/)

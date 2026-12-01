@@ -71,6 +71,35 @@ test('fresh portals provision a public native client and do not re-enable it on 
   assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
 })
 
+test('the desktop client retirement also applies after the restoration migration', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'casepacket-client-retirement-'))
+  const db = createClient({ url: `file:${join(root, 'portal.db')}` })
+  t.after(() => {
+    db.close()
+    rmSync(root, { recursive: true })
+  })
+  const before = join(root, 'before')
+  cpSync('drizzle', before, { recursive: true })
+  const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'))
+  journal.entries = journal.entries.filter(({ idx }) => idx <= 41)
+  writeFileSync(join(before, 'meta', '_journal.json'), JSON.stringify(journal))
+  await migrate(drizzle(db), { migrationsFolder: before })
+
+  const fetchClient = async () =>
+    (
+      await db.execute({
+        sql: 'SELECT disabled, redirect_uris FROM oauth_client WHERE client_id = ?',
+        args: [retiredClientId],
+      })
+    ).rows[0]
+  assert.deepEqual(await fetchClient(), {
+    disabled: 0,
+    redirect_uris: '["legal.matterdraft.studio:/oauth/callback"]',
+  })
+  await migrate(drizzle(db), { migrationsFolder: './drizzle' })
+  assert.deepEqual(await fetchClient(), { disabled: 1, redirect_uris: '[]' })
+})
+
 test('upgrading preserves earlier desktop registrations and fails on a conflicting built-in ID', async (t) => {
   const db = createClient({ url: 'file::memory:' })
   t.after(() => db.close())

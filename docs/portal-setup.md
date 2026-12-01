@@ -7,15 +7,22 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
 1. Set `BETTER_AUTH_URL=https://casepacket.legal` and use the CasePacket settings in [the example environment](../.env.example).
    Reuse the existing database, Better Auth secret, trial signing key and ID, vault recovery encryption key, Razorpay
    webhook secret, ZeptoMail credentials and Apps Script receiver. Point hosted billing integrations to the CasePacket routes.
-2. Back up the intended database and run `npm run db:migrate`. Migration
+2. Stage the signed CasePacket release before deploying the OAuth retirement. From a signed-in browser, open
+   **Download and install** with a verified customer account. Use `npm run desktop:verify-installers -- <stable-tag>`
+   with the release read credential to confirm the exact four installers are reachable. Check the downloaded macOS
+   Developer ID signatures and notarization, Windows Authenticode, and the Linux AppImage's detached release signature
+   with the established stable key. Confirm an upgrade from the published release under a disposable OS profile.
+   Hold the retirement deployment if the manual installer cannot be reached or its signature fails verification.
+3. Back up the intended database and run `npm run db:migrate`. Migration
    [`0039_casepacket_only_desktop_client`](../drizzle/0039_casepacket_only_desktop_client.sql) registers
-   `casepacket-desktop` with its single CasePacket callback and disables the earlier first-party desktop registrations.
-   It preserves account records, consent, grant rows, audit history and the built-in client's disabled state.
-3. Deploy the updated portal and verify browser and desktop sign-in, refresh, trial activation, vault recovery and the
-   protected updater. Test the early access receiver and a real email in the provider sandboxes.
-4. Publish the CasePacket installer. Verify the four downloads with
-   `npm run desktop:verify-installers -- v0.1.1-unsigned.42`, substituting the tested self-signed release tag.
-   Users of earlier desktop builds install CasePacket and sign in again using their existing account.
+   `casepacket-desktop` with its single CasePacket callback. Migration
+   [`0042_retire_matterdraft_desktop_client`](../drizzle/0042_retire_matterdraft_desktop_client.sql) disables the old
+   built-in client. The migrations preserve account records, consent, grant rows and audit history.
+4. Deploy the updated portal and verify the retired callback and refresh token are rejected. Verify browser sign-in,
+   the manual installer, CasePacket sign-in and refresh, the original trial expiry, vault recovery and the protected
+   updater. Test the early access receiver and a real email in the provider sandboxes.
+5. Users of earlier desktop builds download the staged installer from CasePacket, install under the same OS account,
+   and sign in with their existing account. Preserve the previous application data when removing the old app.
 
 `CASEPACKET_SITE_URL` defaults to `https://casepacket.legal` for public canonicals, structured data and discovery.
 `BETTER_AUTH_URL` is the trusted portal origin for browser requests, authentication and account email. Set the matching
@@ -83,12 +90,14 @@ Account owners and billing managers see the published plans for their selected a
 Home links to **Download and install** inside the signed-in workspace. The server reads the newest complete build from
 private [`Envsoftio/advocate_app` GitHub Releases](https://github.com/Envsoftio/advocate_app/releases). Configure
 `CASEPACKET_RELEASES_GITHUB_TOKEN` in Netlify with Functions scope. Use a fine-grained token restricted to that
-repository with **Contents → Read-only**. The server requires four CasePacket installers in the same release.
-It caches the installer list for five minutes.
+repository with **Contents → Read-only**. The server requires four CasePacket installers in the same release. It prefers
+the newest complete stable release and offers a complete self-signed release when a stable one is unavailable.
+It caches the installer list for five minutes. A successful availability probe confirms the tag and download bytes.
+Signature and installed-upgrade checks are separate release checks.
 
 The installer list and transfer require a verified customer with access to the selected account. The transfer endpoint records the user, platform, exact release tag and request time in `desktop_download`. Super Admins can review requests under **Installer downloads**. GitHub normally issues a short-lived download redirect, which goes straight to its release CDN. A recipient can reuse that URL until it expires. If GitHub returns the bytes directly, the portal streams the response within the hosting platform's response limits.
 
-Signed-in desktop clients check `/api/desktop/updates/unsigned` or `/api/desktop/updates/stable` using their portal OAuth session. The first route resolves the current tag from the private GitHub feed branch. The second uses GitHub's Latest designated release. Tauri verifies the update using the channel's embedded public key. Deploy the portal first, then publish a desktop build with the new endpoints. Builds that shipped with a GitHub endpoint need a one-time install from the portal.
+Signed-in desktop clients check `/api/desktop/updates/unsigned` or `/api/desktop/updates/stable` using their portal OAuth session. The first route resolves the current tag from the private GitHub feed branch. The second uses GitHub's Latest designated release. Tauri verifies the update using the channel's embedded public key. Stage and verify the manual installer before retiring the previous OAuth client.
 
 If GitHub is unavailable, the page shows an error and retry action. When there is no complete release in the download
 channel, the page shows an unavailable state. Verify a signed-in browser download and a clean-device installation for
@@ -104,8 +113,9 @@ Local verification on 26 November 2026: the production build, type check, 43 uni
 Migration `0039_casepacket_only_desktop_client` provisions the public native client `casepacket-desktop`, its
 authorization-code and refresh grants, its PKCE requirement and its audit record. The desktop app uses the same client ID.
 The super-admin overview reports the registration's status. A missing or disabled registration requires administration
-or deployment repair. Desktop users sign in again after switching clients. The desktop looks up existing vaults and
-offline workspace records using their installed storage identity.
+or deployment repair. Desktop users sign in again after switching clients. CasePacket stores new offline access under
+its OAuth client and portal origin. A previous local workspace can reopen with its cached signed trial grant and
+original vault credential. The desktop uses the existing installed storage identity for that workspace.
 
 When the registered desktop app requests a fresh login, the dashboard sign-in form tells the user that signing in will open the desktop app. The form then completes the signed request and returns directly to the desktop callback. The regular consent page remains available for other OAuth requests.
 
@@ -131,7 +141,7 @@ the Ed25519 PKCS#8 PEM in the server secret `CASEPACKET_DESKTOP_TRIAL_SIGNING_KE
 original expiry.
 
 Activation issues version 3 grants with the CasePacket JWT type, issuer and audience. Each activation requires an eligible
-account owner. Accounts with an older cached grant must sign in online to receive a version 3 grant with the original trial expiry.
+account owner. Open the workspace online in CasePacket to renew offline trial access with the original trial expiry.
 
 Build the macOS app with `CASEPACKET_TRIAL_VERIFY_KEYS` set to the matching key ID and unpadded base64url encoding of
 the raw 32-byte Ed25519 public key, in the form `key-id:public-key`. The build accepts a comma-separated list for
