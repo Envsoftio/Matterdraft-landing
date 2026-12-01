@@ -124,7 +124,7 @@ const alertLabels = {
       <h3 class="mt-6 font-semibold">Installed releases</h3>
       <ul class="mt-2 divide-y divide-casepacket-rule">
         <li v-for="row in usage.releases" :key="row.sha256" class="py-2 text-sm">
-          {{ modelNames[row.model] || row.model }} ·
+          {{ row.artifactId ?? modelNames[row.model] ?? row.model }} ·
           <code :title="row.sha256">{{ row.sha256.slice(0, 12) }}</code>
           · {{ row.installations }} last reported installations across {{ row.accounts }} accounts
         </li>
@@ -135,7 +135,7 @@ const alertLabels = {
       <ul class="mt-2 divide-y divide-casepacket-rule">
         <li v-for="row in usage.attempts" :key="row.release + row.backend" class="py-3 text-sm">
           <p class="font-semibold">
-            {{ modelNames[row.model] || row.model }} ·
+            {{ row.artifactId ?? modelNames[row.model] ?? row.model }} ·
             {{ row.backend === 'metal' ? 'Metal' : 'CPU' }}
             <span :title="row.release">· {{ row.release.slice(0, 12) }}</span>
           </p>

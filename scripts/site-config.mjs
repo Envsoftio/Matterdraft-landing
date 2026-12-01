@@ -46,8 +46,6 @@ function booleanValue(value, fallback, name) {
 }
 
 function indexingSetting(env, fallback) {
-  if (env.CASEPACKET_INDEXABLE !== undefined)
-    return booleanValue(env.CASEPACKET_INDEXABLE, fallback, 'CASEPACKET_INDEXABLE')
   const direct = booleanValue(env.INDEXABLE, fallback, 'INDEXABLE')
   const publicValue = booleanValue(env.NUXT_PUBLIC_INDEXABLE, fallback, 'NUXT_PUBLIC_INDEXABLE')
   const hasDirect = env.INDEXABLE !== undefined && env.INDEXABLE !== ''
@@ -58,12 +56,29 @@ function indexingSetting(env, fallback) {
   return hasDirect ? direct : publicValue
 }
 
+function supportMailbox(value) {
+  const email = value?.trim() || 'hello@casepacket.legal'
+  const [recipient, domain] = email.split('@')
+  if (
+    email.length > 254 ||
+    recipient.length > 64 ||
+    !/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@[a-z0-9.-]+$/i.test(email) ||
+    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(
+      domain,
+    )
+  ) {
+    throw new Error('CASEPACKET_SUPPORT_EMAIL must be a single email address.')
+  }
+  return email
+}
+
 export function resolveSiteConfig(env = process.env, facts = defaultFacts) {
   const isPreview = ['deploy-preview', 'branch-deploy'].includes(env.CONTEXT)
   return {
     siteUrl: validateSiteOrigin(casePacketEnv('SITE_URL', env) || facts.defaultOrigin),
     indexable: indexingSetting(env, !isPreview),
     earlyAccessEnabled: Boolean(getEarlyAccessDestination(env)),
+    supportEmail: supportMailbox(env.CASEPACKET_SUPPORT_EMAIL),
     facts,
   }
 }

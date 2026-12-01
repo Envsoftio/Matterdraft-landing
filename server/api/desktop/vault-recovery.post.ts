@@ -14,8 +14,8 @@ export default applicationRoute('/api/desktop/vault-recovery', async (event) => 
   if (!authorization || !/^Bearer [^\s,]+$/i.test(authorization)) applicationFailure(401)
   const profile = await auth.api.oauth2UserInfo({ headers: new Headers({ authorization }) })
   if (
-    !('matterdraft_accounts' in profile) ||
-    !Array.isArray(profile.matterdraft_accounts) ||
+    !('casepacket_accounts' in profile) ||
+    !Array.isArray(profile.casepacket_accounts) ||
     typeof profile.sub !== 'string'
   )
     applicationFailure(403)
@@ -39,7 +39,7 @@ export default applicationRoute('/api/desktop/vault-recovery', async (event) => 
     !/^[0-9a-f]{64}$/.test(vaultId)
   )
     applicationFailure(422)
-  if (!profile.matterdraft_accounts.some((account) => account?.id === accountId))
+  if (!profile.casepacket_accounts.some((account) => account?.id === accountId))
     applicationFailure(403)
   const identity = { accountId, userId: profile.sub, vaultId }
 

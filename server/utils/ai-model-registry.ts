@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { Client, Row } from '@libsql/client'
-import { builtInAiModels, type BuiltInModelTier } from './ai-models.ts'
+import {
+  artifactModelId,
+  builtInAiModels,
+  modelRegistryIds,
+  type BuiltInModelTier,
+} from './ai-models.ts'
 import { applicationFailure } from './application-error.ts'
 
 interface ModelArtifact {
@@ -13,11 +18,14 @@ interface ModelArtifact {
 
 export interface AdminAiModel {
   id: string
+  artifactId: string
   name: string
   mode: string
   tier: BuiltInModelTier | null
   artifact: ModelArtifact
   publishedArtifact?: ModelArtifact
+  published: boolean
+  hasDraft: boolean
   minimumRamGiB: number | null
   hostBudgetGiB: number | null
   downloads: boolean | null
@@ -44,44 +52,96 @@ function storedArtifact(record: Row): ModelArtifact {
   }
 }
 
+function releaseArtifact(record: Row): ModelArtifact {
+  return {
+    url: String(record.source_url),
+    revision: String(record.revision),
+    bytes: Number(record.bytes),
+    sha256: String(record.sha256),
+    license: String(record.license),
+  }
+}
+
+const desktopReleases = `SELECT *, row_number() OVER (
+  PARTITION BY model_id ORDER BY desktop_published_at DESC, rowid DESC
+) AS release_rank FROM ai_model_release WHERE desktop_tier IS NOT NULL`
+
+export async function publishedModelCatalog(db: Client, includeModelIds = false) {
+  const { rows } = await db.execute(`WITH releases AS (${desktopReleases})
+    SELECT r.desktop_tier AS tier, r.desktop_name AS name, r.revision, r.bytes, r.sha256,
+      r.source_url AS url, r.release_rank = 1 AND coalesce(a.enabled, 0) = 1 AS download_enabled
+    FROM releases r LEFT JOIN ai_model_availability a ON a.model_id = r.model_id
+    ORDER BY r.desktop_published_at DESC, r.sha256`)
+  return {
+    version: 2,
+    models: rows.map(({ tier, name, revision, bytes, sha256, url, download_enabled }) => ({
+      tier,
+      ...(includeModelIds ? { model_id: artifactModelId(String(url)) } : {}),
+      name,
+      revision,
+      bytes,
+      sha256,
+      url,
+      download_enabled: download_enabled === 1,
+    })),
+  }
+}
+
 export async function listAiModels(db: Client): Promise<AdminAiModel[]> {
-  const [metadata, availability] = await db.batch(
+  const [metadata, availability, releases] = await db.batch(
     [
       'SELECT * FROM ai_model ORDER BY name, id',
       'SELECT model_id, enabled FROM ai_model_availability',
+      `SELECT * FROM (${desktopReleases}) WHERE release_rank = 1`,
     ],
     'read',
   )
-  if (!metadata || !availability) throw new Error('Incomplete model registry query')
+  if (!metadata || !availability || !releases) throw new Error('Incomplete model registry query')
   const records = new Map(metadata.rows.map((row) => [String(row.id), row]))
+  const published = new Map(releases.rows.map((row) => [String(row.model_id), row]))
   const downloads = new Map(
     availability.rows.map((row) => [String(row.model_id), row.enabled === 1]),
   )
   const models: AdminAiModel[] = builtInAiModels.map(({ tier, label, model }) => {
-    const record = records.get(model.id)
-    records.delete(model.id)
-    const published = builtInArtifact(model)
-    const draft = record?.artifact_url ? storedArtifact(record) : undefined
+    const id = modelRegistryIds[tier]
+    const record = records.get(id)
+    records.delete(id)
+    const release = published.get(id)
+    const approved = release ? releaseArtifact(release) : builtInArtifact(model)
+    const artifact = record?.artifact_url ? storedArtifact(record) : approved
+    const name = String(record?.name ?? release?.desktop_name ?? model.name)
+    const editedArtifact = JSON.stringify(artifact) !== JSON.stringify(approved)
     return {
-      id: model.id,
-      name: String(record?.name ?? model.name),
+      id,
+      artifactId: artifactModelId(artifact.url),
+      name,
       mode: String(record?.mode ?? label),
       tier,
-      artifact: draft ?? published,
-      publishedArtifact: draft ? published : undefined,
+      artifact,
+      publishedArtifact: editedArtifact && release ? approved : undefined,
+      published: !!release,
+      hasDraft: !release || editedArtifact || name !== release.desktop_name,
       minimumRamGiB: model.minimumRamGiB,
       hostBudgetGiB: model.hostBudgetGiB,
-      downloads: downloads.get(model.id) ?? null,
+      downloads: downloads.get(id) ?? null,
       version: Number(record?.revision ?? 0),
     }
   })
   for (const [id, record] of records) {
+    const release = published.get(id)
+    const artifact = storedArtifact(record)
+    const approved = release ? releaseArtifact(release) : undefined
+    const editedArtifact = JSON.stringify(artifact) !== JSON.stringify(approved)
     models.push({
       id,
+      artifactId: artifactModelId(artifact.url),
       name: String(record.name),
       mode: String(record.mode),
-      tier: null,
-      artifact: storedArtifact(record),
+      tier: release ? (release.desktop_tier as BuiltInModelTier) : null,
+      artifact,
+      publishedArtifact: editedArtifact ? approved : undefined,
+      published: !!release,
+      hasDraft: editedArtifact || record.name !== release?.desktop_name,
       minimumRamGiB: null,
       hostBudgetGiB: null,
       downloads: downloads.get(id) ?? null,
@@ -126,12 +186,40 @@ function artifactFields(value: unknown): ModelArtifact {
   }
 }
 
+const gib = 2 ** 30
+const maximumModelBytes = {
+  essential: 2 * gib,
+  balanced: 5 * gib,
+  advanced: 10 * gib,
+  professional: 30 * gib,
+  search: gib / 2,
+} satisfies Record<BuiltInModelTier, number>
+
+function desktopTier(value: unknown): value is BuiltInModelTier {
+  return typeof value === 'string' && Object.hasOwn(maximumModelBytes, value)
+}
+
+function validatePublication(artifact: ModelArtifact, tier: BuiltInModelTier) {
+  const url = new URL(artifact.url)
+  if (
+    url.origin !== 'https://huggingface.co' ||
+    !/^[a-f0-9]{40}$/.test(artifact.revision) ||
+    !url.pathname.includes(`/resolve/${artifact.revision}/`) ||
+    artifact.bytes < 4 ||
+    artifact.bytes > maximumModelBytes[tier]
+  ) {
+    applicationFailure(422)
+  }
+}
+
 export async function changeAiModel(db: Client, actor: string, input: Record<string, unknown>) {
   const id = field(input.id, 80)
   if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(id)) applicationFailure(422)
-  const builtIn = builtInAiModels.find(({ model }) => model.id === id)?.model
+  const builtInEntry = builtInAiModels.find(({ tier }) => modelRegistryIds[tier] === id)
+  const builtIn = builtInEntry?.model
   const action = input.action
-  if (action !== 'create' && action !== 'edit' && action !== 'downloads') applicationFailure(422)
+  if (action !== 'create' && action !== 'edit' && action !== 'downloads' && action !== 'publish')
+    applicationFailure(422)
   if (action === 'downloads' && typeof input.enabled !== 'boolean') applicationFailure(422)
   const now = Date.now()
   const tx = await db.transaction('write')
@@ -142,6 +230,7 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
       applicationFailure(action === 'create' ? 409 : 404)
     }
     let event: string
+    let eventDetail = '{}'
     if (action === 'downloads') {
       const enabled = Number(input.enabled)
       const result = await tx.execute({
@@ -156,6 +245,57 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
         return { id }
       }
       event = enabled ? 'ai_model.enable_downloads' : 'ai_model.disable_downloads'
+    } else if (action === 'publish') {
+      if (input.version !== Number(existing?.revision ?? 0)) applicationFailure(409)
+      const { rows } = await tx.execute({
+        sql: `SELECT * FROM ai_model_release WHERE model_id = ?
+          AND desktop_tier IS NOT NULL ORDER BY desktop_published_at DESC LIMIT 1`,
+        args: [id],
+      })
+      const current = rows[0]
+      const tier = builtInEntry?.tier ?? current?.desktop_tier ?? input.tier
+      if (!desktopTier(tier) || (input.tier !== undefined && input.tier !== tier))
+        applicationFailure(422)
+      const name = field(existing?.name ?? builtIn?.name, 80)
+      const artifact = existing?.artifact_url
+        ? artifactFields(storedArtifact(existing))
+        : builtIn && builtInArtifact(builtIn)
+      if (!artifact) applicationFailure(422)
+      validatePublication(artifact, tier)
+      if (
+        current?.desktop_name === name &&
+        JSON.stringify(releaseArtifact(current)) === JSON.stringify(artifact)
+      ) {
+        await tx.commit()
+        return { id }
+      }
+      const result = await tx.execute({
+        sql: `INSERT INTO ai_model_release (sha256, model_id, revision, bytes, source_url, license,
+          first_published_at, desktop_tier, desktop_name, desktop_published_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
+            max(?, (SELECT coalesce(max(desktop_published_at), 0) + 1 FROM ai_model_release)))
+          ON CONFLICT(sha256) DO UPDATE SET revision = excluded.revision,
+            source_url = excluded.source_url, license = excluded.license,
+            first_published_at = coalesce(ai_model_release.first_published_at, excluded.first_published_at),
+            desktop_tier = excluded.desktop_tier, desktop_name = excluded.desktop_name,
+            desktop_published_at = excluded.desktop_published_at
+          WHERE ai_model_release.model_id = excluded.model_id AND ai_model_release.bytes = excluded.bytes`,
+        args: [
+          artifact.sha256,
+          id,
+          artifact.revision,
+          artifact.bytes,
+          artifact.url,
+          artifact.license,
+          now,
+          tier,
+          name,
+          now,
+        ],
+      })
+      if (!result.rowsAffected) applicationFailure(409)
+      event = 'ai_model.publish_release'
+      eventDetail = JSON.stringify({ tier, sha256: artifact.sha256 })
     } else {
       const version = Number(existing?.revision ?? 0)
       if (action === 'edit' && input.version !== version) applicationFailure(409)
@@ -163,12 +303,6 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
       const mode = field(input.mode, 40)
       let artifact = existing?.artifact_url ? storedArtifact(existing) : null
       if (!builtIn || Object.hasOwn(input, 'artifact')) artifact = artifactFields(input.artifact)
-      if (
-        artifact &&
-        builtIn &&
-        JSON.stringify(artifact) === JSON.stringify(builtInArtifact(builtIn))
-      )
-        artifact = null
       await tx.execute({
         sql: `INSERT INTO ai_model (id, name, mode, artifact_url, artifact_revision, artifact_bytes,
           artifact_sha256, artifact_license, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -192,8 +326,8 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
     }
     await tx.execute({
       sql: `INSERT INTO audit_event (id, actor_user_id, event_type, subject_type, subject_id, event_detail, created_at)
-        VALUES (?, ?, ?, 'ai_model', ?, '{}', ?)`,
-      args: [randomUUID(), actor, event, id, now],
+        VALUES (?, ?, ?, 'ai_model', ?, ?, ?)`,
+      args: [randomUUID(), actor, event, id, eventDetail, now],
     })
     await tx.commit()
     return { id }

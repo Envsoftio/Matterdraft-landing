@@ -51,22 +51,28 @@ test('desktop trial preserves one expiry per account across activations', async 
   const active = await activate('new')
   assert.equal(active.status, 'active')
   assert.equal(active.expiresAt - active.serverTime, trialDuration)
-  const [header, payload, signature] = active.grant.split('.')
-  assert.ok(
-    verify(
-      null,
-      Buffer.from(`${header}.${payload}`),
-      signing.publicKey,
-      Buffer.from(signature, 'base64url'),
-    ),
-  )
-  const claims = JSON.parse(Buffer.from(payload, 'base64url'))
-  assert.equal(claims.accountId, 'new')
-  assert.equal(claims.sub, 'owner')
-  assert.equal(claims.version, 2)
-  assert.equal(claims.installationKey, undefined)
-  assert.equal(claims.expiresAt, active.expiresAt)
-  assert.equal((await activate('new')).expiresAt, active.expiresAt)
+  for (const activation of [active, await activate('new')]) {
+    assert.equal(activation.status, 'active')
+    assert.equal(activation.expiresAt, active.expiresAt)
+    const [header, payload, signature] = activation.grant.split('.')
+    assert.ok(
+      verify(
+        null,
+        Buffer.from(`${header}.${payload}`),
+        signing.publicKey,
+        Buffer.from(signature, 'base64url'),
+      ),
+    )
+    assert.equal(JSON.parse(Buffer.from(header, 'base64url')).typ, 'casepacket-trial+jwt')
+    const claims = JSON.parse(Buffer.from(payload, 'base64url'))
+    assert.equal(claims.iss, 'casepacket-licensing')
+    assert.equal(claims.aud, 'casepacket-desktop')
+    assert.equal(claims.version, 3)
+    assert.equal(claims.accountId, 'new')
+    assert.equal(claims.sub, 'owner')
+    assert.equal(claims.installationKey, undefined)
+    assert.equal(claims.expiresAt, active.expiresAt)
+  }
   assert.equal((await activate('existing')).expiresAt, earlierExpiry)
   await db.execute(
     "UPDATE licence_trial SET expires_at = started_at + 1 WHERE account_id = 'existing'",

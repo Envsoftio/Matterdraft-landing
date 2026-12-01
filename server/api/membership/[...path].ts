@@ -1,4 +1,5 @@
 import { applicationRoute, applicationFailure } from '../../utils/application-error'
+import { requireSamePortalOrigin } from '../../utils/portal-request-origin'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { client } from '../../../lib/db'
 import { sendAccountEmail } from '../../../lib/mail'
@@ -63,18 +64,13 @@ const currentRole = async (
 }
 const canAssign = (actor: AccountRole, next: AccountRole) =>
   actor === 'owner' || (actor === 'admin' && next === 'member')
-const sameOrigin = (event: Parameters<typeof getRequestURL>[0]) => {
-  const origin = getHeader(event, 'origin')
-  if (!origin || origin !== new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000').origin)
-    fail(403, 'Please refresh the page and try again')
-}
 
 export default applicationRoute('/api/membership/[...path]', async (event) => {
   const parts = String(event.context.params?.path || '')
     .split('/')
     .filter(Boolean)
   const method = getMethod(event)
-  if (method !== 'GET') sameOrigin(event)
+  const origin = method === 'GET' ? undefined : requireSamePortalOrigin(event)
   const rawBody =
     method === 'GET'
       ? {}
@@ -337,11 +333,10 @@ export default applicationRoute('/api/membership/[...path]', async (event) => {
       }
       let delivery: 'sent' | 'failed' = 'sent'
       try {
-        await sendAccountEmail(
-          email,
-          `${new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000').origin}/invite/${token}`,
-          { kind: 'invitation', organisationName: account.name },
-        )
+        await sendAccountEmail(email, new URL(`/invite/${token}`, origin).href, {
+          kind: 'invitation',
+          organisationName: account.name,
+        })
       } catch {
         delivery = 'failed'
       }
@@ -495,11 +490,10 @@ export default applicationRoute('/api/membership/[...path]', async (event) => {
       }
       let delivery: 'sent' | 'failed' = 'sent'
       try {
-        await sendAccountEmail(
-          email,
-          `${new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000').origin}/invite/${token}`,
-          { kind: 'ownership-transfer', organisationName: account.name },
-        )
+        await sendAccountEmail(email, new URL(`/invite/${token}`, origin).href, {
+          kind: 'ownership-transfer',
+          organisationName: account.name,
+        })
       } catch {
         delivery = 'failed'
       }

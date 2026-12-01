@@ -1,7 +1,9 @@
-import type { DesktopDownloadPlatform } from '../../lib/desktop-download-platforms'
+import {
+  desktopDownloadPlatforms,
+  type DesktopDownloadPlatform,
+} from '../../lib/desktop-download-platforms.ts'
 import { applicationFailure } from './application-error.ts'
 import {
-  desktopReleaseBrands,
   findReleaseAsset,
   isPublishedRelease,
   readGithubReleaseJson,
@@ -18,7 +20,7 @@ type Installer = {
   extension: 'dmg' | 'exe' | 'AppImage'
   unsigned: true
   releaseTag: string
-  macAppBundle?: (typeof desktopReleaseBrands)[number]['macAppBundle']
+  macAppBundle?: 'CasePacket.app'
   asset: GithubAsset
 }
 
@@ -26,27 +28,20 @@ const installerPackages = {
   'macos-arm64': {
     label: 'macOS-arm64',
     requirements: 'macOS 14 or later',
-    extension: 'dmg',
   },
   'macos-x64': {
     label: 'macOS-x64',
     requirements: 'macOS 14 or later',
-    extension: 'dmg',
   },
   'windows-x64': {
     label: 'Windows-x64',
     requirements: '64-bit Windows',
-    extension: 'exe',
   },
   'linux-x64': {
     label: 'Linux-x64',
     requirements: '64-bit Linux with AppImage support',
-    extension: 'AppImage',
   },
-} as const satisfies Record<
-  DesktopDownloadPlatform,
-  { label: string; requirements: string; extension: string }
->
+} as const satisfies Record<DesktopDownloadPlatform, { label: string; requirements: string }>
 
 let cached: { expires: number; installers: Installer[] } | undefined
 
@@ -54,26 +49,26 @@ function completeInstallers(release: GithubRelease): Installer[] | undefined {
   const version = release.tag_name.slice(1).split('-')[0]
   if (!version) return
   const suffix = release.prerelease ? '-unsigned' : ''
-  for (const { prefix, macAppBundle } of desktopReleaseBrands) {
-    const installers = Object.entries(installerPackages).map(([platform, config]) => {
-      const name = `${prefix}-${version}-${config.label}${suffix}.${config.extension}`
-      const asset = findReleaseAsset(release, name)
-      if (!asset) return null
-      const mac = platform.startsWith('macos-')
-      return {
-        platform: platform as DesktopDownloadPlatform,
-        version,
-        requirements: config.requirements,
-        notarized: mac ? false : null,
-        extension: config.extension,
-        unsigned: true as const,
-        releaseTag: release.tag_name,
-        ...(mac && { macAppBundle }),
-        asset,
-      }
-    })
-    if (installers.every((entry) => entry !== null)) return installers
-  }
+  const installers = Object.entries(installerPackages).map(([key, config]): Installer | null => {
+    const platform = key as DesktopDownloadPlatform
+    const { extension } = desktopDownloadPlatforms[platform]
+    const name = `CasePacket-${version}-${config.label}${suffix}.${extension}`
+    const asset = findReleaseAsset(release, name)
+    if (!asset) return null
+    const mac = platform.startsWith('macos-')
+    return {
+      platform,
+      version,
+      requirements: config.requirements,
+      notarized: mac ? false : null,
+      extension,
+      unsigned: true,
+      releaseTag: release.tag_name,
+      ...(mac && { macAppBundle: 'CasePacket.app' }),
+      asset,
+    }
+  })
+  if (installers.every((entry) => entry !== null)) return installers
 }
 
 export async function getDesktopInstallers(): Promise<Installer[]> {

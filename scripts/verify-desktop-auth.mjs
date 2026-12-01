@@ -1,6 +1,7 @@
 // Opt-in checks against an isolated local portal, never a hosted database.
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID, verify } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { createClient } from '@libsql/client'
 import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
 
@@ -9,8 +10,10 @@ const database = process.env.CASEPACKET_PORTAL_CHECK_DATABASE || ''
 assert.equal(new URL(origin).hostname, '127.0.0.1')
 assert.match(database, /^file:\/private\/tmp\/.+\.db$/)
 const db = createClient({ url: database })
-const clientId = 'matterdraft-studio-desktop'
-const redirectUri = 'legal.matterdraft.studio:/oauth/callback'
+const clientId = 'casepacket-desktop'
+const redirectUri = 'legal.casepacket.studio:/oauth/callback'
+const retiredClientId = 'matterdraft-studio-desktop'
+const retiredRedirectUri = 'legal.matterdraft.studio:/oauth/callback'
 const email = `desktop-${randomUUID()}@example.test`
 const password = `Disposable-${randomUUID()}!`
 let cookie = ''
@@ -78,7 +81,7 @@ async function exchange(attempt, overrides = {}) {
     form: {
       grant_type: 'authorization_code',
       client_id: clientId,
-      redirect_uri: redirectUri,
+      redirect_uri: attempt.query.get('redirect_uri'),
       code: attempt.code,
       code_verifier: attempt.verifier,
       ...overrides,
@@ -120,6 +123,7 @@ try {
   const start = (await started.json()).desktop
   assert.equal(start.freshLogin, true)
   assert.equal(start.state, fresh.state)
+  assert.equal(start.redirectUri, redirectUri)
   const freshLogin = await call('/api/auth/sign-in/email', {
     method: 'POST',
     body: { email, password, oauth_query: start.signed },
@@ -143,8 +147,9 @@ try {
   const callback = new URL((await approval.json()).url)
   assert.equal(callback.protocol + callback.pathname, redirectUri)
   assert.equal(callback.searchParams.get('state'), fresh.state)
-  assert.equal((await exchange({ ...fresh, code: callback.searchParams.get('code') })).status, 200)
-  console.log('PASS fresh desktop sign-in continues through consent to a valid PKCE callback')
+  const token = await exchange({ ...fresh, code: callback.searchParams.get('code') })
+  assert.equal(token.status, 200)
+  console.log('PASS fresh desktop sign-in continues through consent to the CasePacket callback')
 
   // No super-admin registration call precedes the first authorization.
   const attempt = await codeFor()
@@ -159,11 +164,11 @@ try {
   assert.equal(profileResponse.status, 200)
   const profile = await profileResponse.json()
   assert.equal(profile.email, email)
-  const personal = profile.matterdraft_accounts.find(
-    (account) => account.accountType === 'personal',
-  )
+  assert.equal(Object.hasOwn(profile, 'matterdraft_accounts'), false)
+  assert.equal(Object.hasOwn(profile, 'matterdraft_trials'), false)
+  const personal = profile.casepacket_accounts.find((account) => account.accountType === 'personal')
   assert.ok(personal)
-  assert.deepEqual(profile.matterdraft_trials.expiries, {})
+  assert.deepEqual(profile.casepacket_trials.expiries, {})
   const trialResponse = await call(`/api/accounts/${personal.id}/trial`, {
     method: 'POST',
     body: {},
@@ -173,7 +178,7 @@ try {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   })
   assert.equal(trialProfileResponse.status, 200)
-  assert.deepEqual((await trialProfileResponse.json()).matterdraft_trials.expiries, {})
+  assert.deepEqual((await trialProfileResponse.json()).casepacket_trials.expiries, {})
   console.log('PASS migrated public client and retired portal trial-start route')
 
   if (process.env.CASEPACKET_PORTAL_CHECK_INSTALLERS === '1') {
@@ -232,14 +237,14 @@ try {
 
   const trialVerifyKey = process.env.CASEPACKET_PORTAL_CHECK_TRIAL_PUBLIC_KEY
   if (trialVerifyKey) {
-    const requestTrial = (token = tokens.access_token) =>
+    const requestTrial = (token = tokens.access_token, grantVersion) =>
       fetch(`${origin}/api/desktop/trial`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ accountId: personal.id, action: 'activate' }),
+        body: JSON.stringify({ accountId: personal.id, action: 'activate', grantVersion }),
       })
     assert.equal((await requestTrial('')).status, 401)
     assert.equal((await requestTrial('invalid-token')).status, 401)
@@ -252,22 +257,31 @@ try {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     })
     assert.equal(updatedProfile.status, 200)
-    assert.equal((await updatedProfile.json()).matterdraft_trials.expiries[personal.id], expiresAt)
-    const [header, payload, signature] = grant.split('.')
-    assert.ok(
-      verify(
-        null,
-        Buffer.from(`${header}.${payload}`),
-        trialVerifyKey,
-        Buffer.from(signature, 'base64url'),
-      ),
-    )
-    const repeated = await requestTrial()
+    assert.equal((await updatedProfile.json()).casepacket_trials.expiries[personal.id], expiresAt)
+    const checkGrant = (signedGrant) => {
+      const [header, payload, signature] = signedGrant.split('.')
+      assert.equal(JSON.parse(Buffer.from(header, 'base64url')).typ, 'casepacket-trial+jwt')
+      const claims = JSON.parse(Buffer.from(payload, 'base64url'))
+      assert.equal(claims.version, 3)
+      assert.equal(claims.iss, 'casepacket-licensing')
+      assert.equal(claims.aud, clientId)
+      assert.ok(
+        verify(
+          null,
+          Buffer.from(`${header}.${payload}`),
+          trialVerifyKey,
+          Buffer.from(signature, 'base64url'),
+        ),
+      )
+    }
+    checkGrant(grant)
+    assert.equal((await requestTrial(tokens.access_token, 2)).status, 422)
+    const repeated = await requestTrial(tokens.access_token, 3)
     assert.equal(repeated.status, 200)
-    assert.equal((await repeated.json()).expiresAt, expiresAt)
-    console.log(
-      'PASS desktop OAuth routes issue a signed account grant and preserve expiry on retry',
-    )
+    const current = await repeated.json()
+    assert.equal(current.expiresAt, expiresAt)
+    checkGrant(current.grant)
+    console.log('PASS CasePacket trial grants are signed and preserve expiry on retry')
   }
 
   const wrongVerifier = await exchange(await codeFor(), {
@@ -276,12 +290,16 @@ try {
   assert.equal(wrongVerifier.status, 400)
   const missingVerifier = await exchange(await codeFor(), { code_verifier: '' })
   assert.equal(missingVerifier.status, 400)
+  const wrongRedirect = await exchange(await codeFor(), { redirect_uri: retiredRedirectUri })
+  assert.equal(wrongRedirect.status, 400)
   const unknownClient = await exchange(await codeFor(), { client_id: 'unregistered-client' })
   assert.ok([400, 401].includes(unknownClient.status))
   for (const overrides of [
     { code_challenge: '', code_challenge_method: '' },
     { code_challenge_method: 'plain' },
-    { redirect_uri: 'legal.matterdraft.studio:/other' },
+    { redirect_uri: retiredRedirectUri },
+    { client_id: retiredClientId, redirect_uri: retiredRedirectUri },
+    { redirect_uri: 'legal.casepacket.studio:/other' },
     { redirect_uri: 'https://example.test/stolen' },
   ]) {
     const { query } = authorization(overrides)
@@ -291,6 +309,9 @@ try {
     if (location) {
       const target = new URL(location, origin)
       assert.notEqual(target.pathname, '/consent')
+      if (overrides.redirect_uri) {
+        assert.notEqual(target.protocol + target.pathname, overrides.redirect_uri)
+      }
       assert.equal(
         target.hostname === 'example.test',
         false,

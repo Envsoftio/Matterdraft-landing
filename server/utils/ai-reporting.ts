@@ -9,11 +9,12 @@ import {
 } from '../../lib/ai-reporting-retention.ts'
 import { ApplicationError, applicationFailure } from './application-error.ts'
 import {
-  aiAdvancedModel,
   aiBalancedModel,
   aiModel,
-  aiProfessionalModel,
   aiSearchModel,
+  artifactModelId,
+  builtInAiModels,
+  modelRegistryIds as modelsByTier,
 } from './ai-models.ts'
 
 const HOUR = 3_600_000
@@ -52,17 +53,15 @@ const attemptOutcomes = new Set([
   'timed_out',
 ])
 const platforms = new Set(['macos-arm64', 'macos-x64', 'windows-x64', 'linux-x64'])
-const modelsByTier = {
-  essential: aiModel.id,
-  balanced: aiBalancedModel.id,
-  advanced: aiAdvancedModel.id,
-  professional: aiProfessionalModel.id,
-  search: aiSearchModel.id,
-}
 const modelReleases: Partial<Record<keyof typeof modelsByTier, string>> = {
   essential: aiModel.sha256,
   balanced: aiBalancedModel.sha256,
   search: aiSearchModel.sha256,
+}
+
+function reportedArtifactId(sha256: unknown, sourceUrl: unknown) {
+  if (typeof sourceUrl === 'string') return artifactModelId(sourceUrl)
+  return builtInAiModels.find(({ model }) => model.sha256 === sha256)?.model.id ?? null
 }
 
 function modelTier(value: unknown): value is keyof typeof modelsByTier {
@@ -70,9 +69,11 @@ function modelTier(value: unknown): value is keyof typeof modelsByTier {
 }
 
 async function approvedRelease(tx: Transaction, release: string, modelId: string) {
+  const tier = Object.entries(modelsByTier).find(([, id]) => id === modelId)?.[0] ?? null
   const persisted = await tx.execute({
-    sql: 'SELECT 1 FROM ai_model_release WHERE sha256 = ? AND model_id = ? AND first_published_at IS NOT NULL',
-    args: [release, modelId],
+    sql: `SELECT 1 FROM ai_model_release WHERE sha256 = ? AND first_published_at IS NOT NULL
+      AND (model_id = ? OR desktop_tier = ?)`,
+    args: [release, modelId, tier],
   })
   return persisted.rows.length > 0
 }
@@ -275,7 +276,7 @@ function eventData(record: unknown, currentHour: number, cutoff: number) {
       kind,
       hour,
       feature,
-      modelId: aiModel.id,
+      modelId: modelsByTier.essential,
       jobId: null,
       outcome: null,
       durationMs: null,
@@ -306,7 +307,7 @@ function eventData(record: unknown, currentHour: number, cutoff: number) {
     applicationFailure(422)
   const model = item.model
   if (hasModel && (kind === 'job_requested' || !modelTier(model))) applicationFailure(422)
-  const modelId = modelTier(model) ? modelsByTier[model] : aiModel.id
+  const modelId = modelTier(model) ? modelsByTier[model] : modelsByTier.essential
   const base = { id, kind, hour, modelId, usedModels: null, fallback: null, executionKind: null }
   if (!jobEvent)
     return { ...base, jobId: null, feature: null, outcome: null, durationMs: null, executed: null }
@@ -727,13 +728,15 @@ async function readAttemptMetrics(
           COUNT(CASE WHEN outcome='resource_pressure' THEN 1 END) AS pressure,
           COUNT(CASE WHEN outcome='timed_out' THEN 1 END) AS timed_out
         FROM recent GROUP BY model_id,release_sha256,backend
-      )
-      SELECT * FROM counts LEFT JOIN latency USING (model_id,release_sha256,backend)
-      ORDER BY model_id,release_sha256,backend`,
+      ), metrics AS (SELECT * FROM counts LEFT JOIN latency USING (model_id,release_sha256,backend))
+      SELECT metrics.*, release.source_url FROM metrics
+      LEFT JOIN ai_model_release release ON release.sha256=metrics.release_sha256
+      ORDER BY metrics.model_id,metrics.release_sha256,metrics.backend`,
     args: [boundary, cutoff, installationId],
   })
   return attempts.rows.map((row) => ({
     model: String(row.model_id),
+    artifactId: reportedArtifactId(row.release_sha256, row.source_url),
     release: String(row.release_sha256),
     backend: String(row.backend),
     attempts: Number(row.attempts),
@@ -832,13 +835,16 @@ export async function readAiReportUsage(db: Client, days: number) {
     args: [boundary, now - reportingRetention, Math.floor((now - reportingRetention) / HOUR)],
   })
   const releases = await db.execute({
-    sql: `SELECT json_extract(release.value,'$.modelId') AS model_id,
+    sql: `WITH inventory AS (SELECT json_extract(release.value,'$.modelId') AS model_id,
           json_extract(release.value,'$.releaseSha256') AS sha256,
           COUNT(*) AS installations, COUNT(DISTINCT i.account_id) AS accounts
        FROM ai_reporting_inventory s JOIN ai_reporting_installation i ON i.id=s.installation_id
        JOIN json_each(s.releases) release
        WHERE i.enabled=1 AND s.received_at>=? AND s.hour>=?
-       GROUP BY model_id,sha256 ORDER BY model_id,sha256`,
+       GROUP BY model_id,sha256)
+       SELECT inventory.*, r.source_url FROM inventory
+       LEFT JOIN ai_model_release r ON r.sha256=inventory.sha256
+       ORDER BY inventory.model_id,inventory.sha256`,
     args: [now - reportingRetention, Math.floor((now - reportingRetention) / HOUR)],
   })
   const coverage = (
@@ -890,6 +896,7 @@ export async function readAiReportUsage(db: Client, days: number) {
     healthAlerts: await readAiHealthAlerts(db, boundary),
     releases: releases.rows.map((row) => ({
       model: String(row.model_id),
+      artifactId: reportedArtifactId(row.sha256, row.source_url),
       sha256: String(row.sha256),
       installations: Number(row.installations),
       accounts: Number(row.accounts),
@@ -1048,12 +1055,16 @@ export async function readAiInstallation(db: Client, actor: string, id: string, 
           GROUP BY day,model_id,feature,kind,outcome,execution_kind ORDER BY day DESC LIMIT 500`,
     args: [id, Math.floor((now - days * 24 * HOUR) / HOUR), cutoff],
   })
-  const snapshot = (
-    await db.execute({
-      sql: 'SELECT hour,received_at,ai_enabled,platform,releases FROM ai_reporting_inventory WHERE installation_id=? AND received_at>=? AND hour>=?',
-      args: [id, cutoff, Math.floor(cutoff / HOUR)],
-    })
-  ).rows[0]
+  const { rows: inventory } = await db.execute({
+    sql: `SELECT s.hour,s.received_at,s.ai_enabled,s.platform,r.source_url,
+        json_extract(release.value,'$.modelId') AS model_id,
+        json_extract(release.value,'$.releaseSha256') AS sha256
+      FROM ai_reporting_inventory s LEFT JOIN json_each(s.releases) release ON 1
+      LEFT JOIN ai_model_release r ON r.sha256=json_extract(release.value,'$.releaseSha256')
+      WHERE s.installation_id=? AND s.received_at>=? AND s.hour>=? ORDER BY release.key`,
+    args: [id, cutoff, Math.floor(cutoff / HOUR)],
+  })
+  const snapshot = inventory[0]
   return {
     advocate: String(installation.advocate),
     account: String(installation.account),
@@ -1064,10 +1075,13 @@ export async function readAiInstallation(db: Client, actor: string, id: string, 
           receivedAt: Number(snapshot.received_at),
           aiEnabled: snapshot.ai_enabled === 1,
           platform: String(snapshot.platform),
-          releases: JSON.parse(String(snapshot.releases)) as {
-            modelId: string
-            releaseSha256: string
-          }[],
+          releases: inventory
+            .filter((row) => row.sha256 !== null)
+            .map((row) => ({
+              modelId: String(row.model_id),
+              releaseSha256: String(row.sha256),
+              artifactId: reportedArtifactId(row.sha256, row.source_url),
+            })),
         }
       : null,
     attempts: await readAttemptMetrics(db, Math.floor((now - days * 24 * HOUR) / HOUR), cutoff, id),

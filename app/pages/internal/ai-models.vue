@@ -342,7 +342,7 @@ function pageReports(offset: number) {
                   v-for="release in reports.detail.inventory.releases"
                   :key="release.releaseSha256"
                 >
-                  {{ release.modelId }} ·
+                  {{ release.artifactId ?? modelFilters[release.modelId] ?? 'Unknown model' }} ·
                   <code :title="release.releaseSha256">{{
                     release.releaseSha256.slice(0, 12)
                   }}</code>
@@ -364,7 +364,7 @@ function pageReports(offset: number) {
                 <NuxtTime :datetime="entry.day" date-style="medium" time-zone="UTC" />
                 <span v-if="entry.executionKind"> · {{ entry.executionKind }}</span>
                 <span v-else-if="entry.kind !== 'job_requested' && entry.kind !== 'review_counts'">
-                  · {{ entry.model }}</span
+                  · {{ modelFilters[entry.model] ?? 'Unknown model' }}</span
                 >
                 ·
                 {{
@@ -390,9 +390,9 @@ function pageReports(offset: number) {
                   :key="row.release + row.backend"
                   class="py-2 text-sm"
                 >
-                  {{ row.model }} · {{ row.backend === 'metal' ? 'Metal' : 'CPU' }} ·
-                  {{ row.attempts }} attempts · {{ row.executed }} ran inference ·
-                  {{ row.completed }} completed
+                  {{ row.artifactId ?? modelFilters[row.model] ?? 'Unknown model' }} ·
+                  {{ row.backend === 'metal' ? 'Metal' : 'CPU' }} · {{ row.attempts }} attempts ·
+                  {{ row.executed }} ran inference · {{ row.completed }} completed
                 </li>
               </ul>
             </template>

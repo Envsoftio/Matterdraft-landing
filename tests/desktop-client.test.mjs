@@ -7,9 +7,10 @@ import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import { migrate } from 'drizzle-orm/libsql/migrator'
 
-const clientId = 'matterdraft-studio-desktop'
+const clientId = 'casepacket-desktop'
+const retiredClientId = 'matterdraft-studio-desktop'
+const redirectUri = 'legal.casepacket.studio:/oauth/callback'
 const migration = readFileSync('drizzle/0015_builtin_desktop_client.sql', 'utf8')
-const rebrand = readFileSync('drizzle/0035_casepacket_desktop_client.sql', 'utf8')
 
 test('fresh portals provision a public native client and do not re-enable it on later migrations', async (t) => {
   const db = createClient({ url: 'file::memory:' })
@@ -28,9 +29,17 @@ test('fresh portals provision a public native client and do not re-enable it on 
   assert.equal(registration.token_endpoint_auth_method, 'none')
   assert.equal(registration.require_pkce, 1)
   assert.equal(registration.skip_consent, 0)
-  assert.deepEqual(JSON.parse(registration.redirect_uris), [
-    'legal.matterdraft.studio:/oauth/callback',
-  ])
+  assert.equal(registration.disabled, 0)
+  assert.deepEqual(JSON.parse(registration.redirect_uris), [redirectUri])
+  assert.deepEqual(
+    (
+      await db.execute({
+        sql: 'SELECT disabled, redirect_uris FROM oauth_client WHERE client_id = ?',
+        args: [retiredClientId],
+      })
+    ).rows,
+    [{ disabled: 1, redirect_uris: '[]' }],
+  )
   assert.deepEqual(JSON.parse(registration.grant_types), ['authorization_code', 'refresh_token'])
   assert.deepEqual(JSON.parse(registration.scopes).sort(), [
     'email',
@@ -49,8 +58,16 @@ test('fresh portals provision a public native client and do not re-enable it on 
     args: [clientId],
   })
   await migrate(drizzle(db), { migrationsFolder: './drizzle' })
-  assert.equal((await db.execute('SELECT disabled FROM oauth_client')).rows[0].disabled, 1)
-  assert.equal((await db.execute('SELECT * FROM audit_event')).rows.length, 1)
+  assert.equal(
+    (
+      await db.execute({
+        sql: 'SELECT disabled FROM oauth_client WHERE client_id = ?',
+        args: [clientId],
+      })
+    ).rows[0].disabled,
+    1,
+  )
+  assert.equal((await db.execute('SELECT * FROM audit_event')).rows.length, 2)
   assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
 })
 
@@ -65,7 +82,7 @@ test('upgrading preserves earlier desktop registrations and fails on a conflicti
     sql: `INSERT INTO oauth_client (id, client_id, name, redirect_uris, application_type,
       token_endpoint_auth_method) VALUES ('legacy-row', 'legacy-public-id',
       'MatterDraft Studio Desktop', ?, 'native', 'none')`,
-    args: [JSON.stringify(JSON.stringify(['legal.matterdraft.studio:/oauth/callback']))],
+    args: [JSON.stringify(JSON.stringify(['org.example.desktop:/oauth/callback']))],
   })
   const previous = (await db.execute("SELECT * FROM oauth_client WHERE id = 'legacy-row'")).rows
   await db.executeMultiple(migration)
@@ -79,7 +96,7 @@ test('upgrading preserves earlier desktop registrations and fails on a conflicti
   assert.equal((await db.execute('SELECT * FROM audit_event')).rows.length, 1)
 })
 
-test('the rebrand preserves pre-existing OAuth grants, client configuration and audit history', async (t) => {
+test('cutover from an applied bridge preserves grants, disabled state and unrelated clients', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'casepacket-db-upgrade-'))
   const db = createClient({ url: `file:${join(root, 'portal.db')}` })
   t.after(() => {
@@ -90,22 +107,46 @@ test('the rebrand preserves pre-existing OAuth grants, client configuration and 
   cpSync('drizzle', before, { recursive: true })
   const journalPath = join(before, 'meta', '_journal.json')
   const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
-  journal.entries.pop()
-  writeFileSync(journalPath, JSON.stringify(journal))
-  await migrate(drizzle(db), { migrationsFolder: before })
+  const apply = (entries) => {
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries }))
+    return migrate(drizzle(db), { migrationsFolder: before })
+  }
+  await apply(journal.entries.filter(({ idx }) => idx <= 34))
+  const {
+    rows: [seedClient],
+  } = await db.execute({
+    sql: 'SELECT redirect_uris FROM oauth_client WHERE client_id = ?',
+    args: [retiredClientId],
+  })
+  const previousRedirectUris = seedClient.redirect_uris
+  const [previousRedirectUri] = JSON.parse(previousRedirectUris)
+  assert.notEqual(previousRedirectUri, redirectUri)
+  const customRedirectUri = new URL('/custom', previousRedirectUri).href
+  await db.execute({
+    sql: `INSERT INTO oauth_client (id, client_id, name, redirect_uris, application_type, token_endpoint_auth_method)
+      VALUES ('earlier', 'earlier', 'MatterDraft Studio Desktop', ?, 'native', 'none'),
+        ('unaudited', 'unaudited', 'MatterDraft Studio Desktop', ?, 'native', 'none'),
+        ('other', 'other', 'CasePacket Desktop', ?, 'native', 'none')`,
+    args: [
+      JSON.stringify(previousRedirectUris),
+      previousRedirectUris,
+      JSON.stringify([customRedirectUri]),
+    ],
+  })
   await db.executeMultiple(`
     PRAGMA foreign_keys = ON;
     INSERT INTO user (id, name, email, email_verified, created_at, updated_at)
       VALUES ('u1', 'Test Advocate', 'advocate@example.test', 1, 1000, 1000);
-    UPDATE oauth_client SET disabled = 1 WHERE client_id = '${clientId}';
-    INSERT INTO oauth_client (id, client_id, name, redirect_uris)
-      VALUES ('earlier', 'earlier', 'MatterDraft Studio Desktop', '[]');
+    UPDATE oauth_client SET disabled = 1 WHERE client_id = '${retiredClientId}';
+    INSERT INTO audit_event (id, event_type, subject_type, subject_id, event_detail, created_at)
+      VALUES ('earlier-registration', 'oauth_client.register', 'oauth_client', 'earlier', 'Fixture registration', 1000),
+        ('other-registration', 'oauth_client.register', 'oauth_client', 'other', 'Fixture registration', 1000);
     INSERT INTO oauth_consent (id, client_id, user_id, scopes, created_at, updated_at)
-      VALUES ('c1', '${clientId}', 'u1', '["openid","profile"]', 1000, 1000);
+      VALUES ('c1', '${retiredClientId}', 'u1', '["openid","profile"]', 1000, 1000);
     INSERT INTO oauth_refresh_token (id, token, client_id, user_id, scopes, expires_at, created_at)
-      VALUES ('r1', 'fixture-refresh', '${clientId}', 'u1', '["openid","profile"]', 9999999999999, 1000);
+      VALUES ('r1', 'fixture-refresh', '${retiredClientId}', 'u1', '["openid","profile"]', 9999999999999, 1000);
     INSERT INTO oauth_access_token (id, token, client_id, user_id, refresh_id, scopes, expires_at, created_at)
-      VALUES ('a1', 'fixture-access', '${clientId}', 'u1', 'r1', '["openid","profile"]', 9999999999999, 1000);
+      VALUES ('a1', 'fixture-access', '${retiredClientId}', 'u1', 'r1', '["openid","profile"]', 9999999999999, 1000);
   `)
   const tables = [
     'user',
@@ -125,14 +166,51 @@ test('the rebrand preserves pre-existing OAuth grants, client configuration and 
       ),
     )
   }
+  const retiredJournal = [
+    [36, 1796065202977, '0036_casepacket_desktop_callback'],
+    [37, 1796066499790, '0037_retire_previous_desktop_callback'],
+    [38, 1796119271000, '0038_restore_desktop_callback_bridge'],
+  ].map(([idx, when, tag]) => ({ idx, version: '6', when, tag, breakpoints: true }))
+  for (const { tag } of retiredJournal) {
+    cpSync(`drizzle/superseded/${tag}.sql`, join(before, `${tag}.sql`))
+  }
+  await apply([...journal.entries.filter(({ idx }) => idx <= 35), ...retiredJournal])
+  // Earlier registrations can also store a reversed, double-encoded pair.
+  await db.execute({
+    sql: 'UPDATE oauth_client SET redirect_uris = ? WHERE client_id = ?',
+    args: [JSON.stringify(JSON.stringify([previousRedirectUri, redirectUri])), 'earlier'],
+  })
   const expected = await records()
-  const builtIn = expected.oauth_client.findIndex(({ client_id }) => client_id === clientId)
-  assert.equal(expected.oauth_client[builtIn].name, 'MatterDraft Studio Desktop')
-  expected.oauth_client[builtIn] = { ...expected.oauth_client[builtIn], name: 'CasePacket Desktop' }
+  assert.deepEqual(
+    JSON.parse(
+      expected.oauth_client.find((row) => row.client_id === retiredClientId).redirect_uris,
+    ),
+    [redirectUri, previousRedirectUri],
+  )
+
   await migrate(drizzle(db), { migrationsFolder: './drizzle' })
   await migrate(drizzle(db), { migrationsFolder: './drizzle' })
-  assert.equal((await db.execute(rebrand)).rowsAffected, 0)
-  assert.deepEqual(await records(), expected)
+  const actual = await records()
+
+  for (const table of ['user', 'oauth_consent', 'oauth_refresh_token', 'oauth_access_token']) {
+    assert.deepEqual(actual[table], expected[table])
+  }
+  const newClient = actual.oauth_client.find((row) => row.client_id === clientId)
+  assert.equal(newClient.disabled, 1)
+  assert.deepEqual(JSON.parse(newClient.redirect_uris), [redirectUri])
+  assert.deepEqual(
+    actual.audit_event.filter((row) => row.subject_id !== clientId),
+    expected.audit_event,
+  )
+  for (const row of expected.oauth_client) {
+    const actualRow = actual.oauth_client.find((candidate) => candidate.client_id === row.client_id)
+    if ([retiredClientId, 'earlier'].includes(row.client_id)) {
+      assert.equal(actualRow.disabled, 1)
+      assert.equal(actualRow.redirect_uris, '[]')
+    } else {
+      assert.deepEqual(actualRow, row)
+    }
+  }
   assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
   assert.equal((await db.execute('PRAGMA integrity_check')).rows[0].integrity_check, 'ok')
 })

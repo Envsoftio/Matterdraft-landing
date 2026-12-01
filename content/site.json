@@ -1,7 +1,7 @@
 {
   "name": "CasePacket",
   "shortName": "CasePacket",
-  "defaultOrigin": "https://matterdraft.legal",
+  "defaultOrigin": "https://casepacket.legal",
   "language": "en-IN",
   "advocateSurveyUrl": "https://forms.gle/oZ4ziNTZoQ3QWEoh6",
   "publisher": {
@@ -50,7 +50,7 @@
     },
     {
       "question": "Which files does CasePacket encrypt?",
-      "answer": "CasePacket encrypts files in your local workspace and the .casepacket backups you save. Existing .matterdraft backups still open in CasePacket. For a PDF you export separately, choose password protection when you need an encrypted copy. Standard PDF and ZIP exports can be opened without a password.",
+      "answer": "CasePacket encrypts files in your local workspace and the .casepacket backups you save. Backups from earlier versions still open in CasePacket. For a PDF you export separately, choose password protection when you need an encrypted copy. Standard PDF and ZIP exports can be opened without a password.",
       "link": { "label": "See how CasePacket protects your files", "path": "/#local-processing" }
     },
     {

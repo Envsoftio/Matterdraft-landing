@@ -20,14 +20,14 @@ If you purchase through a reseller or marketplace, its binding terms also apply.
 
 ## Subscription cancellation
 
-If your order includes a recurring subscription, use the cancellation method shown in your order or email [hello@matterdraft.legal](mailto:hello@matterdraft.legal). Request cancellation before the next charge and keep the confirmation. Cancellation generally stops future renewal and leaves access available through the paid term. A one-time licence does not renew unless you separately authorise a recurring payment. Cancelling a subscription leaves your local files on your device.
+If your order includes a recurring subscription, use the cancellation method shown in your order or email [hello@casepacket.legal](mailto:hello@casepacket.legal). Request cancellation before the next charge and keep the confirmation. Cancellation generally stops future renewal and leaves access available through the paid term. A one-time licence does not renew unless you separately authorise a recurring payment. Cancelling a subscription leaves your local files on your device.
 
 ## Ask for help or a refund
 
-Email [hello@matterdraft.legal](mailto:hello@matterdraft.legal) with your purchase email, order reference, and a short description of the problem. For a billing issue, include the date, amount and currency. Keep case files, full card numbers, passwords and verification codes out of your message.
+Email [hello@casepacket.legal](mailto:hello@casepacket.legal) with your purchase email, order reference, and a short description of the problem. For a billing issue, include the date, amount and currency. Keep case files, full card numbers, passwords and verification codes out of your message.
 
 If a refund is due, we will confirm the amount and process it within the applicable time limit. We use the original payment method where possible. If we need a different method, we will contact you to agree on it.
 
-The grievance officer is **Neha Sharma (CEO)**. Contact her at [hello@matterdraft.legal](mailto:hello@matterdraft.legal). Where India's e-commerce rules apply, we acknowledge covered complaints within 48 hours and resolve them within one month.
+The grievance officer is **Neha Sharma (CEO)**. Contact her at [hello@casepacket.legal](mailto:hello@casepacket.legal). Where India's e-commerce rules apply, we acknowledge covered complaints within 48 hours and resolve them within one month.
 
 This policy forms part of the [Terms and Conditions](/terms). The policy and binding commitments applicable to your order govern your purchase, subject to mandatory law.

@@ -5,8 +5,8 @@ description: How CasePacket keeps legal files on your device and handles account
 **Effective date:** 19 November 2026\
 **Last updated:** 26 November 2026
 
-Envsoft Solutions LLP, based in India, operates CasePacket and matterdraft.legal. This policy covers the website,
-account portal, and CasePacket desktop app.
+Envsoft Solutions LLP, based in India, operates CasePacket. This policy covers the website at casepacket.legal,
+the account portal, and the CasePacket desktop app.
 
 ## Your case files stay on your device
 
@@ -20,7 +20,7 @@ The website examples use fictional documents. Keep client names, case details, a
 ## Information we receive
 
 - **Accounts and organisations.** We use your name, email address, password hash, verification and session information, and organisation memberships and roles to provide accounts, manage access, and connect the desktop app when you authorise it. Authorised organisation administrators can see membership information and make changes permitted by their role.
-- **Early access.** If you join the list, we collect your name, work email, optional role and preferred platform, and your consent to receive emails about early access and launch. You can withdraw that consent by emailing [hello@matterdraft.legal](mailto:hello@matterdraft.legal).
+- **Early access.** If you join the list, we collect your name, work email, optional role and preferred platform, and your consent to receive emails about early access and launch. You can withdraw that consent by emailing [hello@casepacket.legal](mailto:hello@casepacket.legal).
 - **Support.** We use the account details, messages, and technical information you choose to provide to respond and resolve your request. The support portal accepts text. Keep passwords, verification codes and confidential case information out of your messages.
 - **Desktop installer requests.** We record which customer requested the installer, its platform and version, and when we issued the link to manage software distribution and support downloads.
 - **Website operation and security.** Requests may include your IP address, browser details and request timing. Hosting and application logs help deliver the website, diagnose errors and protect accounts. We may also record security events and changes to organisation access.
@@ -47,9 +47,9 @@ We keep account records while needed to provide the service. We keep early-acces
 
 ## Your choices and contact details
 
-Email [hello@matterdraft.legal](mailto:hello@matterdraft.legal) to ask what personal information we hold, correct or delete it, withdraw consent, or raise a privacy or security concern. We may verify your identity before handling a request. We will explain any applicable reason we need to retain information.
+Email [hello@casepacket.legal](mailto:hello@casepacket.legal) to ask what personal information we hold, correct or delete it, withdraw consent, or raise a privacy or security concern. We may verify your identity before handling a request. We will explain any applicable reason we need to retain information.
 
-The grievance officer is **Neha Sharma (CEO)**. You can reach her at [hello@matterdraft.legal](mailto:hello@matterdraft.legal). We handle covered grievances within applicable time limits, including within one month where India's sensitive personal data rules apply.
+The grievance officer is **Neha Sharma (CEO)**. You can reach her at [hello@casepacket.legal](mailto:hello@casepacket.legal). We handle covered grievances within applicable time limits, including within one month where India's sensitive personal data rules apply.
 
 CasePacket accounts are intended for adults. If you believe a child has submitted account information to us, please
 contact us.

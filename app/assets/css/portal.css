@@ -48,6 +48,9 @@
   color: var(--heading);
   font-size: 15px;
 }
+.portal-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
 .portal-button,
 .portal-button-secondary {
   display: inline-flex;

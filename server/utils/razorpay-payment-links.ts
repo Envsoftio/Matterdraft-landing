@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { portalBaseUrl } from '../../lib/portal-origins.ts'
 import { accessMonthsLabel } from '../../shared/utils/prepaid-pricing.ts'
 import { applicationFailure } from './application-error.ts'
 
@@ -58,8 +59,8 @@ export function createPaymentLink(
   expiresAt: number,
   accountId: string,
   accessMonths: number,
+  portalOrigin = new URL(portalBaseUrl()).origin,
 ) {
-  const origin = new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000').origin
   return request<PaymentLink>('/', {
     amount,
     currency: 'INR',
@@ -67,7 +68,7 @@ export function createPaymentLink(
     reference_id: reference,
     expire_by: Math.floor(expiresAt / 1000),
     description: `CasePacket · ${accessMonthsLabel(accessMonths)} prepaid access · Includes GST`,
-    callback_url: `${origin}/a/${encodeURIComponent(accountId)}/billing?checkout=return`,
+    callback_url: `${portalOrigin}/a/${encodeURIComponent(accountId)}/billing?checkout=return`,
     callback_method: 'get',
     notify: { email: false, sms: false },
     reminder_enable: false,

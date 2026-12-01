@@ -1,6 +1,6 @@
 {
   "commonHeaders": {
-    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'sha256-MZHD1Iyyaa1JLHqRv8tbZgVySmX6n6TtqTNZY6BMryw=' 'sha256-LKR+yiUS3KDegmaYJbOinja+vS98zJaEtHI8JNsr75Y=' 'sha256-dJ7Wh1dEv0NY8hm76HBmko9GVlF8CGdxL8OBLFpoj48=' 'sha256-5SIMJ3w4pcZy+x2RSS4SGrsfGpJNPo80Bis/hOTrldo=' 'sha256-plmpzVVYcSkDo6B9vgzAC1vziAw0qzwIvblzqPIRS5c=' 'sha256-g7GsivX28mtrCAsJasT9k/JlF2CWXvukWxoA+pn50Jg=' 'sha256-Pc5nx4z/y/vGk/aGBYVL+9y7sXSq8s+8VJplh1C0LNQ=' 'sha256-aG4oYK7BE+XTorVWItA7I34rfn5oRg3340ADxKK1f4I='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'sha256-TC6f5HY8BbqnyCU/OzulsH6Dk1Nz8Rs3vWDX/gLW0wA=' 'sha256-rEiEBtIY7un0PyKtGVVCe2q2fE0eYeS9rU+G14kyo10=' 'sha256-XNoYW18sAWzu7hSMNI7C9R+g26TDBzKYnZy5wbreQjU=' 'sha256-bz4OZbkqMrakedIbjUbpzdQFc5bUFQNAAooEDO5psyY=' 'sha256-uYMavWyZ+G1DXqboCHPUs6z9jAXI7M0D0GNVqDSa7MM=' 'sha256-4IvFfPJWg2AyXKU97/hD1TyOO+uAIXsrNUZXyL1qsBs=' 'sha256-3s/TO0T+qBswZcyxe31Rnj70wFZ8E6q7gmSIn7somNg=' 'sha256-BBHFBswACjzNXvuRjuGN7iPKFx7DHObzPWF8/MhT7F0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -87,13 +87,13 @@
     },
     "/index.md": {
       "Content-Type": "text/markdown; charset=utf-8",
-      "Link": "<https://matterdraft.legal/>; rel=\"canonical\""
+      "Link": "<https://casepacket.legal/>; rel=\"canonical\""
     },
     "/": {
       "Link": "</index.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\""
     },
     "/llms-full.txt": {
-      "Link": "<https://matterdraft.legal/>; rel=\"canonical\""
+      "Link": "<https://casepacket.legal/>; rel=\"canonical\""
     },
     "/llms.txt": {
       "X-Robots-Tag": "noindex, follow"
@@ -103,21 +103,21 @@
     },
     "/privacy.md": {
       "Content-Type": "text/markdown; charset=utf-8",
-      "Link": "<https://matterdraft.legal/privacy>; rel=\"canonical\""
+      "Link": "<https://casepacket.legal/privacy>; rel=\"canonical\""
     },
     "/terms": {
       "Link": "</terms.md>; rel=\"alternate\"; type=\"text/markdown\""
     },
     "/terms.md": {
       "Content-Type": "text/markdown; charset=utf-8",
-      "Link": "<https://matterdraft.legal/terms>; rel=\"canonical\""
+      "Link": "<https://casepacket.legal/terms>; rel=\"canonical\""
     },
     "/refund-policy": {
       "Link": "</refund-policy.md>; rel=\"alternate\"; type=\"text/markdown\""
     },
     "/refund-policy.md": {
       "Content-Type": "text/markdown; charset=utf-8",
-      "Link": "<https://matterdraft.legal/refund-policy>; rel=\"canonical\""
+      "Link": "<https://casepacket.legal/refund-policy>; rel=\"canonical\""
     }
   }
 }

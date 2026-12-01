@@ -12,8 +12,8 @@ export default applicationRoute('/api/desktop/ai-reporting', async (event) => {
   if (!authorization || !/^Bearer [^\s,]+$/i.test(authorization)) applicationFailure(401)
   const profile = await auth.api.oauth2UserInfo({ headers: new Headers({ authorization }) })
   if (
-    !('matterdraft_accounts' in profile) ||
-    !Array.isArray(profile.matterdraft_accounts) ||
+    !('casepacket_accounts' in profile) ||
+    !Array.isArray(profile.casepacket_accounts) ||
     !('email_verified' in profile) ||
     profile.email_verified !== true ||
     typeof profile.sub !== 'string'

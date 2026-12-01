@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import earlyAccess from '../netlify/functions/early-access.mjs'
 
-const endpoint = 'https://matterdraft.legal/.netlify/functions/early-access'
+const endpoint = 'https://casepacket.legal/.netlify/functions/early-access'
 const validBody = {
   name: 'Asha Rao',
   email: 'asha@example.com',

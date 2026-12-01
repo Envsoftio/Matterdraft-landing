@@ -12,7 +12,7 @@ export default applicationRoute('/api/internal/desktop-client', async (event) =>
     clientId: (await isRegisteredDesktopClient(builtInDesktopClientId))
       ? builtInDesktopClientId
       : null,
-    redirectUri: desktopRedirectUri(),
+    redirectUri: desktopRedirectUri,
     pkceMethod: 'S256',
     clientType: 'public',
   }

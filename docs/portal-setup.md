@@ -2,50 +2,32 @@
 
 ## CasePacket rollout
 
-1. Add the CasePacket environment keys in Netlify while keeping existing values available for rollback. Copy values
-   inside the secret store. Keep the existing Turso database URL and auth token, Better Auth origin and secret, Razorpay
-   webhook URL and signing secret, ZeptoMail credentials and the Apps Script receiver. Use the CasePacket sender display
-   name with the verified mailbox.
-2. Deploy the portal before advancing the desktop release feeds. It accepts both desktop client display labels and both
-   sets of published installer and updater asset names. Keep the same domain, OAuth public client ID, callback, UserInfo
-   claims, trial issuer and audience, and billing and early access endpoints. Previously cached brand image URLs
-   redirect permanently to the new assets.
-3. Apply `npm run db:migrate` using the normal deployment credentials after the compatible portal is live. Migration
-   `0035_casepacket_desktop_client` changes the built-in client's label to `CasePacket Desktop`. It leaves client IDs,
-   token and consent references, disabled state and audit history in place. The schema has no product-branded object
-   names. Take the normal database backup before applying migrations.
-4. Confirm OAuth sign-in and refresh, trial activation, vault recovery, download and the updater manifest in the
-   deployed preview before distribution. Verify the early access receiver and a real test email in their provider
-   sandboxes. Retain the current release keys, callback allowlists, SMTP mailbox and Razorpay webhook settings.
+Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sign-in, installers and updates.
 
-| Setting used by current deployments                                                         | Compatibility alias                                                           |
-|---------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| `CASEPACKET_SITE_URL`                                                                       | `NUXT_PUBLIC_SITE_URL`                                                        |
-| `CASEPACKET_INDEXABLE`                                                                      | `NUXT_PUBLIC_INDEXABLE` or `INDEXABLE`                                        |
-| `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL`, `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET` | `EARLY_ACCESS_GOOGLE_SHEETS_URL`, `EARLY_ACCESS_GOOGLE_SHEETS_SECRET`         |
-| `CASEPACKET_RELEASES_GITHUB_TOKEN`                                                          | `MATTERDRAFT_RELEASES_GITHUB_TOKEN`                                           |
-| `CASEPACKET_DESKTOP_REDIRECT_URI`                                                           | `DESKTOP_REDIRECT_URI`                                                        |
-| `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY_ID`, `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY`           | `DESKTOP_TRIAL_SIGNING_KEY_ID`, `DESKTOP_TRIAL_SIGNING_KEY`                   |
-| `CASEPACKET_DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY`                                          | `DESKTOP_VAULT_RECOVERY_ENCRYPTION_KEY`                                       |
-| `CASEPACKET_LICENCE_TRIALS_ENABLED`                                                         | `LICENCE_TRIALS_ENABLED`                                                      |
-| `CASEPACKET_AI_REPORTING_ENABLED`, `CASEPACKET_AI_AGGREGATE_RETENTION_DAYS`                 | `MATTERDRAFT_AI_REPORTING_ENABLED`, `MATTERDRAFT_AI_AGGREGATE_RETENTION_DAYS` |
-| `CASEPACKET_LOCAL_TRIAL_BUILD_DIR`                                                          | `MATTERDRAFT_LOCAL_TRIAL_BUILD_DIR`                                           |
+1. Set `BETTER_AUTH_URL=https://casepacket.legal` and use the CasePacket settings in [the example environment](../.env.example).
+   Reuse the existing database, Better Auth secret, trial signing key and ID, vault recovery encryption key, Razorpay
+   webhook secret, ZeptoMail credentials and Apps Script receiver. Point hosted billing integrations to the CasePacket routes.
+2. Back up the intended database and run `npm run db:migrate`. Migration
+   [`0039_casepacket_only_desktop_client`](../drizzle/0039_casepacket_only_desktop_client.sql) registers
+   `casepacket-desktop` with its single CasePacket callback and disables the earlier first-party desktop registrations.
+   It preserves account records, consent, grant rows, audit history and the built-in client's disabled state.
+3. Deploy the updated portal and verify browser and desktop sign-in, refresh, trial activation, vault recovery and the
+   protected updater. Test the early access receiver and a real email in the provider sandboxes.
+4. Publish the CasePacket installer. Verify the four downloads with
+   `npm run desktop:verify-installers -- v0.1.1-unsigned.42`, substituting the tested self-signed release tag.
+   Users of earlier desktop builds install CasePacket and sign in again using their existing account.
 
-The new key takes precedence whenever it is present. Keep the existing trial signing key and key ID and vault recovery
-encryption key when copying to the new settings. Remove the aliases after all build and function scopes use the
-CasePacket keys and the rollback window closes.
+`CASEPACKET_SITE_URL` defaults to `https://casepacket.legal` for public canonicals, structured data and discovery.
+`BETTER_AUTH_URL` is the trusted portal origin for browser requests, authentication and account email. Set the matching
+origin for each preview. Existing payment links keep the callback URLs they were issued with.
 
-With no explicit database URL, local development opens an existing `.data/matterdraft-dev.db` in place. A new checkout
-uses `.data/casepacket-dev.db`. If both exist, set `TURSO_DATABASE_URL` to the intended database.
+The footer, public policies and their Markdown exports use `hello@casepacket.legal`. If a deployment sets
+`CASEPACKET_SUPPORT_EMAIL`, use the verified recipient for support, account security, billing and grievances.
+`ZEPTOMAIL_FROM` controls the outbound sender for account email.
 
-For rollback, use a portal revision that can read both labels where possible. If a pre-rebrand portal must be restored,
-revert only the label for the built-in `matterdraft-studio-desktop` row to `MatterDraft Studio Desktop` before switching
-traffic, and restore `CasePacket Desktop` on redeploy. Keep the migration journal and customer records. Keep the
-compatible asset resolver live while serving CasePacket downloads.
+Local development defaults to `.data/casepacket-dev.db`. Set `TURSO_DATABASE_URL` to select another database.
 
 The product scope is user login, subscription management, device licensing and support tickets. Organisation membership and staff administration support those workflows. Product usage reporting, analytics dashboards, notification inboxes, campaigns and incident management are outside scope. See `PRD_CUSTOMER_AND_ADMIN_BACKEND.md`.
-
-The customer account area supports verified sign-in, personal and organisation accounts, member invitations, role changes, ownership transfers, and an activity log. Staff access requires a verified account with an active staff role.
 
 ## Navigation, loading and motion — 26 November 2026
 
@@ -82,7 +64,7 @@ Signed-in users can change their password from the profile menu. The portal chec
 | Variable | Value |
 | --- | --- |
 | `ZEPTOMAIL_SMTP_PASSWORD` | The password from the Agent’s SMTP tab. Enter the raw value without an HTTP authorization prefix. |
-| `ZEPTOMAIL_FROM` | A sender address on a domain verified for that ZeptoMail Agent. Emails use the display name `noreply`. |
+| `ZEPTOMAIL_FROM` | A sender address on a domain verified for that ZeptoMail Agent. Emails use the display name `CasePacket`. |
 
 The server reads both values at runtime. Deployment requires both. For a delivered-email smoke test, set `BETTER_AUTH_URL` to the browser origin where you will open the verification and reset links. Open and click tracking are disabled for account emails.
 
@@ -101,8 +83,8 @@ Account owners and billing managers see the published plans for their selected a
 Home links to **Download and install** inside the signed-in workspace. The server reads the newest complete build from
 private [`Envsoftio/advocate_app` GitHub Releases](https://github.com/Envsoftio/advocate_app/releases). Configure
 `CASEPACKET_RELEASES_GITHUB_TOKEN` in Netlify with Functions scope. Use a fine-grained token restricted to that
-repository with **Contents → Read-only**. The server requires all four platform installers and accepts both current
-filenames and older prerelease filenames. It caches the installer list for five minutes.
+repository with **Contents → Read-only**. The server requires four CasePacket installers in the same release.
+It caches the installer list for five minutes.
 
 The installer list and transfer require a verified customer with access to the selected account. The transfer endpoint records the user, platform, exact release tag and request time in `desktop_download`. Super Admins can review requests under **Installer downloads**. GitHub normally issues a short-lived download redirect, which goes straight to its release CDN. A recipient can reuse that URL until it expires. If GitHub returns the bytes directly, the portal streams the response within the hosting platform's response limits.
 
@@ -119,26 +101,27 @@ Local verification on 26 November 2026: the production build, type check, 43 uni
 
 ## Desktop authorization contract
 
-Apply migration `0015_builtin_desktop_client` before distributing the corresponding desktop build. It provisions the public native client `matterdraft-studio-desktop`, its exact callback `legal.matterdraft.studio:/oauth/callback`, authorization-code/refresh grants, PKCE requirement, and audit record. The desktop ships the same public ID; neither GitHub nor local builds need a client-ID environment variable, and no super-admin registration step is required. Every portal environment receives its own registration through its normal database migrations.
-
-The super-admin overview reports the built-in registration's status. `GET /api/internal/desktop-client` returns its ID only when the registration passes the same checks used by sign-in. The former POST route remains as a compatibility lookup; it does not create registrations or re-enable disabled clients. Missing/disabled registrations must be handled through deployment or administration rather than silently bypassed.
-
-Earlier desktop registrations and their tokens remain intact for older builds. When upgrading to the built-in ID, users sign in once again because refresh credentials are scoped to the OAuth client. Local vault/workspace identity is based on the portal, customer and account, so this change does not create a new vault or move existing data.
+Migration `0039_casepacket_only_desktop_client` provisions the public native client `casepacket-desktop`, its
+authorization-code and refresh grants, its PKCE requirement and its audit record. The desktop app uses the same client ID.
+The super-admin overview reports the registration's status. A missing or disabled registration requires administration
+or deployment repair. Desktop users sign in again after switching clients. The desktop looks up existing vaults and
+offline workspace records using their installed storage identity.
 
 When the registered desktop app requests a fresh login, the dashboard sign-in form tells the user that signing in will open the desktop app. The form then completes the signed request and returns directly to the desktop callback. The regular consent page remains available for other OAuth requests.
 
-The desktop app must handle `legal.matterdraft.studio:/oauth/callback` as a private-use URL scheme. It opens the system browser to the server's OAuth authorization endpoint and uses Authorization Code with PKCE `S256`. Generate a fresh verifier, challenge, and unpredictable `state` for each attempt. Use the built-in public client ID; do not ship a client secret. On callback, verify `state`, exchange the code with the original verifier, and store tokens in the operating system's secure credential store. The portal does not receive local matter or document content.
+The desktop app handles `legal.casepacket.studio:/oauth/callback` as a private-use URL scheme. It opens the system browser to the server's OAuth authorization endpoint and uses Authorization Code with PKCE `S256`. Generate a fresh verifier, challenge, and unpredictable `state` for each attempt. Use the built-in public client ID for token exchange without a client secret. On callback, verify `state`, exchange the code with the original verifier, and store tokens in the operating system's secure credential store. The portal does not receive local matter or document content.
 
-The desktop build reads current personal and organisation memberships from the `matterdraft_accounts` claim at UserInfo. The claim is scoped to the audited first-party desktop registration. Deploy this portal support before distributing the workspace-aware desktop build.
+CasePacket reads current personal and organisation memberships from `casepacket_accounts` and trial status from
+`casepacket_trials` at UserInfo. These claims are scoped to the audited CasePacket desktop client.
 
 The authorization server's public metadata and a full native round trip must be checked against the desktop application before release. The web portal alone cannot verify OS scheme registration or token storage.
 
 For a focused regression run against an isolated local server, run
 `CASEPACKET_PORTAL_CHECK_URL=http://127.0.0.1:3012 CASEPACKET_PORTAL_CHECK_DATABASE=file:/private/tmp/casepacket-portal-e2e/check.db node scripts/verify-desktop-auth.mjs`.
 Use the disposable-server setup below, with ZeptoMail credentials unset. The check creates synthetic customers, verifies
-sign-in and workspace claims without a registration call, exercises PKCE/callback/code-replay rejection and refresh
-rotation, and restores the client's enabled state after testing disabled-client rejection. `npm test` also covers fresh
-and upgraded database migrations, preservation of older registrations, and disabled-client persistence.
+sign-in and workspace claims without a registration call, exercises PKCE, rejection of unregistered callbacks and
+code replay, and verifies refresh rotation and disabled-client rejection. `npm test` also covers fresh installs and
+upgrades, including both historical redirect encodings and preservation of grants and disabled state.
 
 ### Desktop trial activation
 
@@ -146,6 +129,9 @@ Desktop activation uses the existing account trial records. Set `CASEPACKET_DESK
 the Ed25519 PKCS#8 PEM in the server secret `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY`. Set
 `CASEPACKET_LICENCE_TRIALS_ENABLED=true` to allow desktop owners to start new trials. An existing portal trial keeps its
 original expiry.
+
+Activation issues version 3 grants with the CasePacket JWT type, issuer and audience. Each activation requires an eligible
+account owner. Accounts with an older cached grant must sign in online to receive a version 3 grant with the original trial expiry.
 
 Build the macOS app with `CASEPACKET_TRIAL_VERIFY_KEYS` set to the matching key ID and unpadded base64url encoding of
 the raw 32-byte Ed25519 public key, in the form `key-id:public-key`. The build accepts a comma-separated list for
@@ -158,8 +144,7 @@ The desktop starts or resumes the trial when the owner opens the workspace after
 signing and verification keys. Use a synthetic account and local mail previews. The former portal trial-start POST
 returns 404, and the portal continues showing existing trial dates. Configure the matching GitHub repository variable
 `CASEPACKET_TRIAL_VERIFY_KEYS` before releasing the macOS package. Verify the staged portal and packaged app together
-before distributing the enforced build. Roll out the desktop and portal together. An updated desktop can still read its
-cached device-bound grant until expiry, while older builds need the desktop update to activate against this portal.
+before distributing the enforced build. Roll out the desktop and portal together.
 
 
 ## Deployment prerequisites
@@ -167,9 +152,8 @@ cached device-bound grant until expiry, while older builds need the desktop upda
 - Netlify must receive `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BETTER_AUTH_URL` (the exact HTTPS portal origin), `BETTER_AUTH_SECRET`, `ZEPTOMAIL_SMTP_PASSWORD` and `ZEPTOMAIL_FROM` as server environment variables. Use separate database and secrets for deploy previews. Never use the local development `.env` in Netlify.
 - Netlify uses `npm run build` with the Nitro `netlify` preset. The preset writes public files to `dist` and generates the server function for the portal and its API routes.
 - Run migrations against each target database before its release. Arrange database backups and restore verification before accepting production accounts.
-- Leave `CASEPACKET_DESKTOP_REDIRECT_URI` unset for the built-in client, or set it to the exact built-in callback
-  `legal.matterdraft.studio:/oauth/callback`. Changing the callback requires a coordinated portal migration and desktop
-  release.
+- The desktop app and portal use `legal.casepacket.studio:/oauth/callback`. Verify control of the private-use scheme's
+  reverse-domain namespace before publication. [OAuth 2.0 for Native Apps](https://www.rfc-editor.org/rfc/rfc8252.html#section-7.1)
 - Review dependency advisories and the remaining manual checks before production launch. Local query, error-contract and opt-in route/browser checks exist. The release still needs the deployment, ZeptoMail delivery and native desktop checks listed below.
 - Rotate the existing early access Google Apps Script shared secret before deployment. Its old value was present in the tracked `.env.example`; the local value has been moved to ignored `.env`.
 
@@ -303,7 +287,7 @@ Final required checks and exact commands:
 ```sh
 npm run test > /private/tmp/matterdraft-portal-e2e/test.log 2>&1
 npm run typecheck > /private/tmp/matterdraft-portal-e2e/typecheck.log 2>&1
-TURSO_DATABASE_URL=https://127.0.0.1:9 TURSO_AUTH_TOKEN=local-only BETTER_AUTH_URL=http://127.0.0.1:3012 BETTER_AUTH_SECRET=local-disposable-verification-secret-20261118 SMTP_HOST= SMTP_USER= SMTP_PASSWORD= SMTP_FROM= EARLY_ACCESS_GOOGLE_SHEETS_URL= EARLY_ACCESS_GOOGLE_SHEETS_SECRET= npm run build > /private/tmp/matterdraft-portal-e2e/build.log 2>&1
+TURSO_DATABASE_URL=https://127.0.0.1:9 TURSO_AUTH_TOKEN=local-only BETTER_AUTH_URL=http://127.0.0.1:3012 BETTER_AUTH_SECRET=local-disposable-verification-secret-20261118 SMTP_HOST= SMTP_USER= SMTP_PASSWORD= SMTP_FROM= CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL= CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET= npm run build > /private/tmp/matterdraft-portal-e2e/build.log 2>&1
 ```
 
 `npm run test`: **36/36 passed**. `npm run typecheck`: **passed**. `npm run build`: **passed**, with Vite warnings about public font paths left for runtime resolution and Nuxt console-timer warnings during concurrent prerendering. The font files are present under `.output/public/fonts`; those build warnings were not counted as browser or hosted verification. The build used an unreachable loopback database endpoint to ensure it could not contact hosted data; the browser suite used the local development server, not the packaged production server with `file:` SQLite. The existing early-access test intentionally logs a mocked webhook failure; it does not send a request to the real webhook.

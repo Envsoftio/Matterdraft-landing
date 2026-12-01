@@ -10,8 +10,8 @@ defineProps<{ dark?: boolean }>()
         class="brand-logo"
         src="/brand/casepacket-wordmark-light.png"
         alt="CasePacket"
-        width="220"
-        height="52"
+        width="1431"
+        height="307"
       />
     </picture>
     <picture class="brand-logo-dark">
@@ -20,8 +20,8 @@ defineProps<{ dark?: boolean }>()
         class="brand-logo"
         src="/brand/casepacket-wordmark-dark.png"
         alt="CasePacket"
-        width="220"
-        height="52"
+        width="1426"
+        height="307"
       />
     </picture>
   </span>

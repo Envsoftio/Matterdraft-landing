@@ -56,16 +56,34 @@ test('canonical URLs retain the configured origin and reject ambiguous paths', (
   }
 })
 
-test('indexing defaults to on and preview flags remain explicit', () => {
-  assert.equal(resolveSiteConfig({}).indexable, true)
-  assert.equal(resolveSiteConfig({ CONTEXT: 'deploy-preview' }).indexable, false)
+test('public support uses the CasePacket domain by default and accepts a single safe address', () => {
+  assert.equal(resolveSiteConfig({}).supportEmail, 'hello@casepacket.legal')
+  const address = 'help+casepacket@example.test'
   assert.equal(
-    resolveSiteConfig({ CONTEXT: 'branch-deploy', CASEPACKET_INDEXABLE: 'true' }).indexable,
-    true,
+    resolveSiteConfig({ CASEPACKET_SUPPORT_EMAIL: ` ${address} ` }).supportEmail,
+    address,
   )
+  for (const input of [
+    'mailto:help@example.test',
+    'help@example.test, other@example.test',
+    'help@example.test?bcc=other@example.test',
+    'help@example.test\nBcc: other@example.test',
+    'Help <help@example.test>',
+    'help@-example.test',
+  ]) {
+    assert.throws(() => resolveSiteConfig({ CASEPACKET_SUPPORT_EMAIL: input }), /single email/)
+  }
+})
+
+test('indexing defaults follow the deploy context and support existing overrides', () => {
+  assert.equal(resolveSiteConfig({}).indexable, true)
+  assert.equal(resolveSiteConfig({ CONTEXT: 'production' }).indexable, true)
+  assert.equal(resolveSiteConfig({ CONTEXT: 'deploy-preview' }).indexable, false)
+  assert.equal(resolveSiteConfig({}).siteUrl, 'https://casepacket.legal')
+  assert.equal(resolveSiteConfig({ CONTEXT: 'branch-deploy' }).indexable, false)
+  assert.equal(resolveSiteConfig({ CONTEXT: 'branch-deploy', INDEXABLE: 'true' }).indexable, true)
   assert.equal(resolveSiteConfig({ INDEXABLE: 'false' }).indexable, false)
   assert.throws(() => resolveSiteConfig({ INDEXABLE: 'perhaps' }), /true or false/)
-  assert.throws(() => resolveSiteConfig({ CASEPACKET_INDEXABLE: 'perhaps' }), /true or false/)
   assert.throws(
     () =>
       resolveSiteConfig({
@@ -75,9 +93,7 @@ test('indexing defaults to on and preview flags remain explicit', () => {
     /must agree/,
   )
   const configured = resolveSiteConfig({
-    INDEXABLE: 'true',
-    NUXT_PUBLIC_INDEXABLE: 'true',
-    CASEPACKET_INDEXABLE: 'false',
+    NUXT_PUBLIC_INDEXABLE: 'false',
     NUXT_PUBLIC_SITE_URL: 'https://legacy.example',
     CASEPACKET_SITE_URL: 'https://current.example',
   })
@@ -115,7 +131,7 @@ test('early access opens only with a valid webhook destination and shared secret
 test('preview builds advertise no sitemap and contain no indexable sitemap URLs', () => {
   const config = resolveSiteConfig({
     CASEPACKET_SITE_URL: 'https://preview.example.com',
-    INDEXABLE: 'false',
+    CONTEXT: 'deploy-preview',
   })
   assert.equal(renderRobots(config), 'User-agent: *\nDisallow: /\n')
   assert.doesNotMatch(renderSitemap(config), /<url>/)
@@ -229,6 +245,7 @@ async function createFixture(t) {
         '',
         '## 1. Scope',
         '[Terms and Conditions](/terms).',
+        'Email [{{supportEmail}}](mailto:{{supportEmail}}).',
       ].join('\n'),
     )
   }
@@ -239,8 +256,16 @@ test('generation prepares policy HTML and keeps the Markdown source intact', asy
   const projectRoot = await createFixture(t)
   const sourcePath = join(projectRoot, 'content/legal/privacy.md')
   const before = await readFile(sourcePath, 'utf8')
-  const result = await generateContent({ projectRoot, env: {} })
-  assert.equal(result.written.length, 11)
+  const supportEmail = 'help+casepacket@example.test'
+  const result = await generateContent({
+    projectRoot,
+    env: { CASEPACKET_SUPPORT_EMAIL: supportEmail },
+  })
+  assert.equal(result.written.length, 12)
+  assert.match(
+    await readFile(join(projectRoot, 'app/data/support-contact.ts'), 'utf8'),
+    /export default 'help\+casepacket@example\.test'/,
+  )
   const module = await readFile(join(projectRoot, 'app/data/legal/privacy.ts'), 'utf8')
   const data = JSON.parse(
     module.slice(module.indexOf('export default ') + 'export default '.length),
@@ -249,12 +274,19 @@ test('generation prepares policy HTML and keeps the Markdown source intact', asy
   assert.doesNotMatch(data.description, /Review draft/)
   assert.match(data.html, /Example Operator/)
   assert.match(data.html, /href="\/terms"/)
+  assert(data.html.includes(`href="mailto:${supportEmail}">${supportEmail}</a>`))
+  assert(
+    (await readFile(join(projectRoot, 'public/privacy.md'), 'utf8')).includes(
+      `[${supportEmail}](mailto:${supportEmail})`,
+    ),
+  )
+  assert(!data.html.includes('{{supportEmail}}'))
   assert.doesNotMatch(data.html, /<h1|Publication notes|Internal publication/)
   assert.equal(await readFile(sourcePath, 'utf8'), before)
   await assert.rejects(access(join(projectRoot, 'public/legal/privacy.md')))
   assert.match(
     await readFile(join(projectRoot, 'public/llms-full.txt'), 'utf8'),
-    /\(https:\/\/matterdraft\.legal\/privacy\)/,
+    /\(https:\/\/casepacket\.legal\/privacy\)/,
   )
 })
 

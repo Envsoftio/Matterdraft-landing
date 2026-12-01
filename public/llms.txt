@@ -6,23 +6,23 @@ Desktop platforms: Windows and macOS. Website examples use fictional data. The d
 
 ## Product
 
-- [Product overview in Markdown](https://matterdraft.legal/index.md): Product workflows, examples and limitations.
-- [Product website](https://matterdraft.legal/): Public feature descriptions and interactive examples.
-- [Frequently asked questions](https://matterdraft.legal/#faq): Bundle exports, OCR, document privacy and early access.
-- [Early access](https://matterdraft.legal/#early-access): Current registration availability and terms of the early access offer.
+- [Product overview in Markdown](https://casepacket.legal/index.md): Product workflows, examples and limitations.
+- [Product website](https://casepacket.legal/): Public feature descriptions and interactive examples.
+- [Frequently asked questions](https://casepacket.legal/#faq): Bundle exports, OCR, document privacy and early access.
+- [Early access](https://casepacket.legal/#early-access): Current registration availability and terms of the early access offer.
 
 ## Policies
 
-- [Privacy Policy](https://matterdraft.legal/privacy): How CasePacket keeps legal files on your device and handles account, early access and support information.
-- [Terms and Conditions](https://matterdraft.legal/terms): Terms for using the CasePacket website, account portal and desktop app.
-- [Refund and Cancellation Policy](https://matterdraft.legal/refund-policy): How to cancel a subscription, report a billing error or request a refund you are entitled to.
+- [Privacy Policy](https://casepacket.legal/privacy): How CasePacket keeps legal files on your device and handles account, early access and support information.
+- [Terms and Conditions](https://casepacket.legal/terms): Terms for using the CasePacket website, account portal and desktop app.
+- [Refund and Cancellation Policy](https://casepacket.legal/refund-policy): How to cancel a subscription, report a billing error or request a refund you are entitled to.
 
 ## Policy Markdown (for AI agents)
 
-- [Privacy Policy Markdown](https://matterdraft.legal/privacy.md)
-- [Terms and Conditions Markdown](https://matterdraft.legal/terms.md)
-- [Refund and Cancellation Policy Markdown](https://matterdraft.legal/refund-policy.md)
+- [Privacy Policy Markdown](https://casepacket.legal/privacy.md)
+- [Terms and Conditions Markdown](https://casepacket.legal/terms.md)
+- [Refund and Cancellation Policy Markdown](https://casepacket.legal/refund-policy.md)
 
 ## Optional
 
-- [Complete text export](https://matterdraft.legal/llms-full.txt): A plain-text copy of the product overview.
+- [Complete text export](https://casepacket.legal/llms-full.txt): A plain-text copy of the product overview.

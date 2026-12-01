@@ -111,7 +111,7 @@ export async function sendAccountEmail(to: string, url: string, email: AccountEm
     })
     try {
       await transport.sendMail({
-        from: { address: from, name: 'noreply' },
+        from: { address: from, name: 'CasePacket' },
         to,
         subject,
         html,

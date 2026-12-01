@@ -12,8 +12,8 @@ export default applicationRoute('/api/desktop/trial', async (event) => {
   // for the registered first-party desktop client with the profile scope.
   const profile = await auth.api.oauth2UserInfo({ headers: new Headers({ authorization }) })
   if (
-    !('matterdraft_accounts' in profile) ||
-    !Array.isArray(profile.matterdraft_accounts) ||
+    !('casepacket_accounts' in profile) ||
+    !Array.isArray(profile.casepacket_accounts) ||
     !('email_verified' in profile) ||
     profile.email_verified !== true ||
     typeof profile.sub !== 'string'
@@ -28,12 +28,13 @@ export default applicationRoute('/api/desktop/trial', async (event) => {
     applicationFailure(400)
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) applicationFailure(400)
-  const { accountId, action } = body as Record<string, unknown>
+  const { accountId, action, grantVersion = 3 } = body as Record<string, unknown>
   if (
     typeof accountId !== 'string' ||
     !accountId ||
     accountId.length > 128 ||
-    action !== 'activate'
+    action !== 'activate' ||
+    grantVersion !== 3
   )
     applicationFailure(422)
   return activateDesktopTrial(client, accountId, profile.sub)

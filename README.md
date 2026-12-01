@@ -71,22 +71,21 @@ The product interfaces remain HTML/SVG illustrations with real controls. They ar
 ## Configuration
 
 For a new checkout, use `.env.example` to create a local `.env` or provide the variables in your build environment.
-Update existing settings in place using the deployment migration table.
+Update existing settings in place using the names in the portal rollout guide.
 
 | Variable                                       | Default                                                                     | Effect                                                                                                          |
 |------------------------------------------------|-----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| `CASEPACKET_SITE_URL`                          | `https://matterdraft.legal`                                                 | The one origin used for canonical URLs, social URLs, sitemap entries and Markdown links.                        |
-| `CASEPACKET_INDEXABLE`                         | `true` in production, `false` on Netlify deploy previews and branch deploys | Controls indexing of the homepage and legal policies. Set to `false` for a non-indexable build on another host. |
+| `CASEPACKET_SITE_URL`                          | `https://casepacket.legal`                                                  | The one origin used for canonical URLs, social URLs, sitemap entries and Markdown links.                        |
+| `CASEPACKET_SUPPORT_EMAIL`                     | `hello@casepacket.legal`                                                   | Public support and policy contact address. Set the verified mailbox in the build environment.                  |
 | `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL`    | unset                                                                       | Private Google Apps Script web app `/exec` URL, available to Netlify Functions and the build.                   |
 | `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET` | unset                                                                       | Private shared secret, at least 32 characters, available to Netlify Functions and the build.                    |
 
 `scripts/site-config.mjs` validates the site URL as an absolute HTTPS origin. A trailing root slash is accepted and normalized; credentials, a path, query or fragment are rejected. This project is configured for the root of an origin, not a subdirectory deployment.
 
-The content generator and Nuxt configuration resolve the same build settings. The loader reads `.env` when it exists,
-and `CASEPACKET_SITE_URL` and `CASEPACKET_INDEXABLE` take precedence over the earlier setting names. Nuxt exposes the
-resolved origin, indexing and early access availability in public runtime configuration. Keep secrets in the server
-environment. See the [portal rollout steps](docs/portal-setup.md#casepacket-rollout) for deployment aliases and database
-migration order.
+The content generator and Nuxt configuration resolve the same build settings. The loader reads `.env` when it exists
+and uses `CASEPACKET_SITE_URL` for the public site origin. Nuxt exposes the resolved origin, indexing and early access
+availability in public runtime configuration. Keep secrets in the server environment. See the
+[portal rollout steps](docs/portal-setup.md#casepacket-rollout) for deployment settings and database migration order.
 
 ### Desktop vault recovery
 
@@ -121,9 +120,9 @@ Deploy the regenerated `dist/` and its matching header configuration together. C
 
 ### Preview indexing
 
-With `CASEPACKET_INDEXABLE=false`, page metadata requests `noindex`, `robots.txt` disallows crawling, and the sitemap
-contains no page entries. The generated `_headers` file and local preview also add a noindex response header. Search
-directives are not access controls; use the hosting provider's access protection when a preview must be private.
+Netlify deploy previews and branch deploys default to `noindex`. Their `robots.txt` disallows crawling, their sitemap has
+no page entries, and the generated `_headers` file and local preview add a `noindex` response header. Existing deployments
+can still set `INDEXABLE` or `NUXT_PUBLIC_INDEXABLE` to override the default.
 
 ## Policy pages
 
@@ -165,12 +164,11 @@ Deploy **the contents of `dist/`** to the origin root. Configure the host to ser
 
 For a build-on-host workflow, use `npm ci` as the installation command, `npm run generate` as the build command and `dist` as the output directory. Select static hosting rather than a server-rendered Nuxt deployment when configuring the host.
 
-The export produces three related header artifacts:
+The export writes two header files.
 
 | File                  | Use                                                                                                 |
 |-----------------------|-----------------------------------------------------------------------------------------------------|
 | `dist/_headers`       | Static header rules for hosts that support this format, including Netlify and Cloudflare Pages.     |
-| `dist/_redirects`     | Permanent redirects from earlier public logo and social image URLs.                                 |
 | `deploy/headers.json` | Shared header values consumed by the included preview server; useful when configuring another host. |
 
 The Content Security Policy allows local scripts and hashes of the actual generated inline scripts. It does not enable script `unsafe-inline` or `unsafe-eval`. Inline styles remain allowed because the illustrations and interactions use style attributes. Fonts and network connections are limited to the same origin.

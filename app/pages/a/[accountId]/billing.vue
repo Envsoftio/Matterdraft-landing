@@ -26,7 +26,7 @@ const couponCodes = reactive<Record<string, string>>({})
 const appliedCoupons = reactive<Record<string, { code: string; savings: number; total: number }>>(
   {},
 )
-const couponMessages = reactive<Record<string, string>>({})
+const couponMessages = reactive<Record<string, { text: string; error?: boolean }>>({})
 const durations = Array.from({ length: maximumAccessMonths }, (_, index) => ({
   value: String(index + 1),
   label: accessMonthsLabel(index + 1),
@@ -96,7 +96,7 @@ function changeTerm(plan: Plan, value: string | undefined) {
 function resetCouponForSelection(plan: Plan) {
   const hadCoupon = Boolean(appliedCoupons[plan.id])
   clearCoupon(plan)
-  if (hadCoupon) couponMessages[plan.id] = 'Apply the code again for your new selection.'
+  if (hadCoupon) couponMessages[plan.id] = { text: 'Apply the code again for your new selection.' }
 }
 
 async function applyCoupon(plan: Plan) {
@@ -123,14 +123,17 @@ async function applyCoupon(plan: Plan) {
       }
       couponCodes[plan.id] = quote.couponCode
     } else if (quote) {
-      couponMessages[plan.id] = 'Your prepaid discount gives you the best price.'
+      couponMessages[plan.id] = { text: 'Your prepaid discount gives you the best price.' }
     }
   } catch (reason) {
     const failure = parseApiError(reason)
-    couponMessages[plan.id] =
-      failure.status === 422
-        ? 'This code is unavailable for the selected plan, duration, or account.'
-        : failure.text
+    couponMessages[plan.id] = {
+      text:
+        failure.status === 422
+          ? 'This code is unavailable for the selected plan, duration, or account.'
+          : failure.text,
+      error: true,
+    }
     if (failure.status === 409) await refresh()
   } finally {
     busy.value = false
@@ -381,6 +384,9 @@ onMounted(() => {
                         :max="data.maxDeviceQuantity"
                         :disabled="busy"
                         :aria-invalid="!validQuantity(plan) || undefined"
+                        :aria-describedby="
+                          !validQuantity(plan) ? `device-count-error-${plan.id}` : undefined
+                        "
                         required
                         @input="
                           changeQuantity(plan, ($event.target as HTMLInputElement).valueAsNumber)
@@ -443,8 +449,12 @@ onMounted(() => {
                     </div>
                   </div>
                 </details>
-                <p v-if="couponMessages[plan.id]" class="customer-muted body-6" role="status">
-                  {{ couponMessages[plan.id] }}
+                <p
+                  v-if="couponMessages[plan.id]"
+                  :class="couponMessages[plan.id]?.error ? 'portal-error' : 'customer-muted body-6'"
+                  :role="couponMessages[plan.id]?.error ? 'alert' : 'status'"
+                >
+                  {{ couponMessages[plan.id]?.text }}
                 </p>
                 <div
                   v-if="validQuantity(plan) && quotes[plan.id]"
@@ -472,9 +482,9 @@ onMounted(() => {
                     </div>
                   </dl>
                 </div>
-                <p v-else class="portal-error" role="status">
-                  Enter between {{ plan.minimumDevices }} and {{ data.maxDeviceQuantity }} devices
-                  to calculate your total.
+                <p v-else :id="`device-count-error-${plan.id}`" class="portal-error" role="status">
+                  Enter a whole number from {{ plan.minimumDevices }} to
+                  {{ data.maxDeviceQuantity }} to calculate your total.
                 </p>
                 <button
                   v-if="data.canPurchase"

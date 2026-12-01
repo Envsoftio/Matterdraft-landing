@@ -278,8 +278,9 @@ async function desktopSignIn(
         WHERE m.user_id = ? ORDER BY CASE a.account_type WHEN 'personal' THEN 0 ELSE 1 END, a.name, a.id`,
       args: [person.id],
     })
+    assert.equal(Object.hasOwn(profile, 'matterdraft_accounts'), false)
     assert.deepEqual(
-      profile.matterdraft_accounts,
+      profile.casepacket_accounts,
       rows.map((row) => ({
         id: row.id,
         name: row.name,
@@ -807,7 +808,7 @@ try {
   assert.equal(personalAccounts.rows.length, 0, 'Staff sign-in creates no personal account')
 
   const desktop = await api(staff, '/api/internal/desktop-client')
-  assert.equal(desktop.clientId, 'matterdraft-studio-desktop')
+  assert.equal(desktop.clientId, 'casepacket-desktop')
   await desktopSignIn(staff, desktop, { staffOnly: true })
   await desktopSignIn(associate, desktop, { combined: true })
   const solo = await person('Solo', { browserSignIn: false })

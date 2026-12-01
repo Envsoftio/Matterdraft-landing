@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { cacheControlForStaticResponse, negotiateEncoding } from './static-response.mjs'
 import { NO_INDEX } from './discovery.mjs'
-import { assetRedirects, assetRedirectStatus } from './asset-redirects.mjs'
 import earlyAccess from '../lib/early-access-sheets.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -64,11 +63,6 @@ createServer(async (request, response) => {
     }
     const pathname = decodeURIComponent(url.pathname)
     if (pathname.includes('\0')) throw new Error('Invalid path')
-    if (Object.hasOwn(assetRedirects, pathname)) {
-      response.writeHead(assetRedirectStatus, { Location: assetRedirects[pathname] + url.search })
-      response.end()
-      return
-    }
     const candidate = resolve(directory, `.${pathname}`)
     if (candidate !== directory && !candidate.startsWith(`${directory}${sep}`)) {
       response.writeHead(403)

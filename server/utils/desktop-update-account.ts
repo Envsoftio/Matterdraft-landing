@@ -7,9 +7,9 @@ export async function requireDesktopUpdateAccount(event: H3Event) {
   if (!authorization || !/^Bearer [^\s,]+$/i.test(authorization)) applicationFailure(401)
   const profile = await auth.api.oauth2UserInfo({ headers: new Headers({ authorization }) })
   if (
-    !('matterdraft_accounts' in profile) ||
-    !Array.isArray(profile.matterdraft_accounts) ||
-    profile.matterdraft_accounts.length === 0 ||
+    !('casepacket_accounts' in profile) ||
+    !Array.isArray(profile.casepacket_accounts) ||
+    profile.casepacket_accounts.length === 0 ||
     !('email_verified' in profile) ||
     profile.email_verified !== true
   )

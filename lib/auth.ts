@@ -10,8 +10,9 @@ import * as schema from './auth-schema'
 import { sendAccountEmail } from './mail'
 import { getStaffAccess } from './staff-access'
 import { isRegisteredDesktopClient } from './registered-desktop-client'
+import { portalBaseUrl, portalOrigins } from './portal-origins'
 
-const baseURL = process.env.BETTER_AUTH_URL || 'http://localhost:3000'
+const baseURL = portalBaseUrl()
 if (process.env.NODE_ENV === 'production' && !process.env.BETTER_AUTH_SECRET) {
   throw new Error('BETTER_AUTH_SECRET is required in production')
 }
@@ -52,7 +53,7 @@ export const auth = betterAuth({
   appName: 'CasePacket',
   baseURL,
   secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins: [new URL(baseURL).origin],
+  trustedOrigins: portalOrigins(baseURL),
   database: drizzleAdapter(db, { provider: 'sqlite', schema, transaction: true }),
   emailAndPassword: {
     enabled: true,
@@ -103,7 +104,10 @@ export const auth = betterAuth({
           listCustomerAccounts(user.id),
           listDesktopTrialExpiries(client, user.id),
         ])
-        return { matterdraft_accounts: accounts, matterdraft_trials: trials }
+        return {
+          casepacket_accounts: accounts,
+          casepacket_trials: trials,
+        }
       },
       clientPrivileges: async ({ user }) => {
         if (!user || !user.emailVerified) return false

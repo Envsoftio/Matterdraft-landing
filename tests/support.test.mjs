@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createClient } from '@libsql/client'
+import { H3Event } from 'h3'
 import { Readable } from 'node:stream'
 import {
   addReply,
@@ -20,13 +21,20 @@ const key = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const request = (
   body,
   origin = new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000').origin,
-) => ({
-  node: {
-    req: Object.assign(Readable.from([body]), {
-      headers: { 'content-type': 'application/json', origin },
+  requestUrl = new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000'),
+) =>
+  new H3Event(
+    Object.assign(Readable.from([body]), {
+      url: '/api/support',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        host: requestUrl.host,
+        'x-forwarded-proto': requestUrl.protocol.slice(0, -1),
+      },
     }),
-  },
-})
+    {},
+  )
 async function database() {
   const db = createClient({ url: 'file::memory:' })
   for (const sql of [
@@ -117,6 +125,39 @@ test('JSON request bytes are bounded before parsing', async () => {
     code: 'INVALID_INPUT',
   })
   await assert.rejects(readSupportInput(request('{invalid')), { code: 'BAD_REQUEST' })
+})
+
+test('support writes accept only the configured portal and browser origin', async (t) => {
+  const previous = process.env.BETTER_AUTH_URL
+  t.after(() =>
+    previous === undefined
+      ? delete process.env.BETTER_AUTH_URL
+      : (process.env.BETTER_AUTH_URL = previous),
+  )
+  const installed = 'https://matterdraft.legal'
+  const canonical = 'https://casepacket.legal'
+  const outside = new URL('https://unrelated.example.test')
+  process.env.BETTER_AUTH_URL = canonical
+  assert.deepEqual(
+    await readSupportInput(request('{"body":"hello"}', canonical, new URL(canonical))),
+    {
+      body: 'hello',
+    },
+  )
+  await assert.rejects(readSupportInput(request('{}', installed, new URL(canonical))), {
+    code: 'ACCESS_DENIED',
+  })
+  await assert.rejects(readSupportInput(request('{}', installed, new URL(installed))), {
+    code: 'ACCESS_DENIED',
+  })
+  await assert.rejects(readSupportInput(request('{}', outside.origin, outside)), {
+    code: 'ACCESS_DENIED',
+  })
+  process.env.BETTER_AUTH_URL = outside.origin
+  await assert.rejects(readSupportInput(request('{}', canonical, new URL(canonical))), {
+    code: 'ACCESS_DENIED',
+  })
+  assert.deepEqual(await readSupportInput(request('{}', outside.origin, outside)), {})
 })
 
 test('replies are idempotent, private, and follow active status; staff actions are audited', async () => {

@@ -2,15 +2,15 @@
 @import './casepacket-theme.css';
 @import './casepacket-landing.css';
 @theme inline {
-    --color-casepacket-muted: var(--body-text);
-    --color-casepacket-heading: var(--heading);
-    --color-casepacket-accent: var(--accent);
-    --color-casepacket-surface: var(--surface);
-    --color-casepacket-canvas: var(--canvas);
-    --color-casepacket-tint: var(--tint);
-    --color-casepacket-chip: var(--chip);
-    --color-casepacket-rule: var(--rule-soft);
-    --color-casepacket-danger: var(--danger);
+  --color-casepacket-muted: var(--body-text);
+  --color-casepacket-heading: var(--heading);
+  --color-casepacket-accent: var(--accent);
+  --color-casepacket-surface: var(--surface);
+  --color-casepacket-canvas: var(--canvas);
+  --color-casepacket-tint: var(--tint);
+  --color-casepacket-chip: var(--chip);
+  --color-casepacket-rule: var(--rule-soft);
+  --color-casepacket-danger: var(--danger);
 }
 @theme {
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
@@ -134,9 +134,6 @@ button:not(:disabled),
 .brand-logo {
   width: 220px;
   height: auto;
-  /* Preserve the previous PNG layout box without stretching the SVG artwork. */
-  aspect-ratio: 661 / 139;
-  object-fit: contain;
 }
 .brand-logo-dark,
 html[data-theme='dark'] .brand-logo-light,

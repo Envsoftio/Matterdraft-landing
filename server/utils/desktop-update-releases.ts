@@ -1,6 +1,5 @@
 import { applicationFailure } from './application-error.ts'
 import {
-  desktopReleaseBrands,
   findReleaseAsset,
   isPublishedRelease,
   readGithubReleaseJson,
@@ -29,13 +28,7 @@ export function isDesktopUpdatePlatform(platform: unknown): platform is UpdatePl
 
 function updateAsset(release: GithubRelease, platform: UpdatePlatform) {
   const version = release.tag_name.slice(1).split('-')[0]
-  const matches = desktopReleaseBrands
-    .map(({ prefix }) =>
-      findReleaseAsset(release, `${prefix}-${version}-${updatePackages[platform]}`),
-    )
-    .filter((asset) => asset !== undefined)
-  // Serve one unambiguous package for the manifest's signature.
-  return matches.length === 1 ? matches[0] : undefined
+  return findReleaseAsset(release, `CasePacket-${version}-${updatePackages[platform]}`)
 }
 
 function matchesChannel(channel: UpdateChannel, tag: string) {
@@ -84,7 +77,12 @@ async function channelRelease(channel: UpdateChannel) {
 
 export async function getDesktopUpdateManifest(channel: UpdateChannel, portalOrigin: string) {
   const release = await channelRelease(channel)
-  if (!release) return null
+  if (
+    !release?.assets.some(
+      (asset) => typeof asset?.name === 'string' && asset.name.startsWith('CasePacket-'),
+    )
+  )
+    return null
   const metadata = findReleaseAsset(release, 'latest.json')
   if (!metadata) applicationFailure(503)
   const payload = (await readReleaseManifest(metadata)) as {

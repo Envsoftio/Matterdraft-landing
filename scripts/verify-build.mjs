@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
-import { assetRedirects, assetRedirectStatus } from './asset-redirects.mjs'
 import { NO_INDEX } from './discovery.mjs'
 import { copyPlaceholderPattern } from './generate-content.mjs'
 import { loadSiteConfig } from './site-config.mjs'
@@ -35,11 +34,15 @@ for (const route of pages) {
   )
   const expectedRobots = settings.indexable ? 'index, follow, max-image-preview:large' : NO_INDEX
   assert.deepEqual(robots, [expectedRobots], `Incorrect robots metadata on /${route}`)
+  const supportHref = `href="mailto:${settings.supportEmail}"`
+  assert(html.includes(supportHref), `Missing configured support link on /${route}`)
   if (route) {
     assert.match(html, /<strong>Effective date:<\/strong> \d{1,2} \w+ \d{4}/)
     assert.match(html, /<strong>Last updated:<\/strong> \d{1,2} \w+ \d{4}/)
     assert(html.includes('Envsoft Solutions LLP') && html.includes('Neha Sharma (CEO)'))
-    assert(html.includes('mailto:hello@matterdraft.legal'))
+    assert(html.includes(`${supportHref}>${settings.supportEmail}</a>`))
+    const markdown = await readFile(join(dist, `${route}.md`), 'utf8')
+    assert(markdown.includes(`[${settings.supportEmail}](mailto:${settings.supportEmail})`))
     assert.doesNotMatch(html, /Review draft|Publication notes/i)
   }
   assert(
@@ -202,18 +205,15 @@ for (const file of [
   'fonts/plus-jakarta-sans-latin-variable.woff2',
   'fonts/manrope-latin-variable.woff2',
   'fonts/jetbrains-mono-medium.woff2',
+  'brand/casepacket-mark.svg',
+  'brand/casepacket-wordmark-light.png',
   'brand/casepacket-wordmark-light.svg',
+  'brand/casepacket-wordmark-dark.png',
   'brand/casepacket-wordmark-dark.svg',
   '_headers',
   '404.html',
 ])
   assert((await stat(join(dist, file))).size > 0, `Missing ${file}`)
-const redirects = (await readFile(join(dist, '_redirects'), 'utf8')).trim().split('\n')
-for (const [from, to] of Object.entries(assetRedirects)) {
-  assert(redirects.includes(`${from} ${to} ${assetRedirectStatus}`), `Missing redirect for ${from}`)
-  assert((await stat(join(dist, to))).size > 0, `Missing redirect target ${to}`)
-  await assert.rejects(stat(join(dist, from)), { code: 'ENOENT' })
-}
 const manifest = JSON.parse(await readFile(join(dist, 'site.webmanifest'), 'utf8'))
 assert.equal(manifest.name, settings.facts.name)
 assert.equal(manifest.short_name, settings.facts.name)

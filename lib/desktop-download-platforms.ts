@@ -1,7 +1,7 @@
 export const desktopDownloadPlatforms = {
   'macos-arm64': { label: 'Mac with Apple silicon', extension: 'dmg' },
   'macos-x64': { label: 'Mac with Intel', extension: 'dmg' },
-  'windows-x64': { label: 'Windows 64-bit', extension: 'msi' },
+  'windows-x64': { label: 'Windows 64-bit', extension: 'exe' },
   'linux-x64': { label: 'Linux 64-bit', extension: 'AppImage' },
 } as const
 

@@ -8,7 +8,7 @@ import {
 
 const upstream = 'https://api.github.com/repos/Envsoftio/advocate_app'
 const cdn = 'https://release-assets.githubusercontent.com/synthetic?token=short-lived'
-const portal = 'https://matterdraft.legal'
+const portal = 'https://casepacket.legal'
 const packages = {
   'darwin-aarch64': 'macOS-arm64.app.tar.gz',
   'darwin-x86_64': 'macOS-x64.app.tar.gz',
@@ -38,7 +38,7 @@ test('private manifest keeps exact release signatures and delivers through authe
   t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
   for (const [channel, tag, brand] of [
     ['stable', 'v1.2.3', 'CasePacket'],
-    ['unsigned', 'v1.2.3-unsigned.55', 'MatterDraft-Studio'],
+    ['unsigned', 'v1.2.3-unsigned.55', 'CasePacket'],
   ]) {
     await t.test(channel, async (t) => {
       const githubRelease = release(tag, brand)
@@ -122,4 +122,13 @@ test('a missing feed reports no update only when the server can read the reposit
   await assert.rejects(getDesktopUpdateManifest('stable', portal), {
     code: 'DEPENDENCY_UNAVAILABLE',
   })
+})
+
+test('an old release provides no CasePacket update', async (t) => {
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
+  const legacy = release('v1.2.3', 'MatterDraft-Studio')
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json(legacy))
+  assert.equal(await getDesktopUpdateManifest('stable', portal), null)
+  assert.equal(request.mock.callCount(), 1)
 })

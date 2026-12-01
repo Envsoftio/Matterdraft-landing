@@ -9,11 +9,18 @@ import {
   aiModel,
   aiSearchModel,
   builtInAiModels,
+  modelAvailability,
   modelCatalog,
+  modelRegistryIds,
+  setModelAvailability,
 } from '../server/utils/ai-models.ts'
 import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
 import { fetchAiArtifactMetadata } from '../server/utils/ai-artifact-metadata.ts'
-import { changeAiModel, listAiModels } from '../server/utils/ai-model-registry.ts'
+import {
+  changeAiModel,
+  listAiModels,
+  publishedModelCatalog,
+} from '../server/utils/ai-model-registry.ts'
 import { expireAiReports } from '../lib/ai-reporting-retention.ts'
 import {
   aiReportingFilters,
@@ -48,6 +55,11 @@ test('model registry preserves built-in pins and audits draft edits and download
     ['essential', 'balanced', 'advanced', 'professional', 'search'],
   )
   const [essential] = defaults
+  assert.equal(essential.artifactId, 'qwen3.5-2b-q8-0')
+  assert.deepEqual(
+    defaults.map(({ artifactId }) => artifactId),
+    builtInAiModels.map(({ model }) => model.id),
+  )
   const edit = { action: 'edit', id: essential.id, version: 0, name: 'Qwen 2B', mode: 'Essential' }
   const replacement = {
     url: 'https://huggingface.co/test/model/resolve/replacement/model.gguf',
@@ -60,6 +72,7 @@ test('model registry preserves built-in pins and audits draft edits and download
   await assert.rejects(changeAiModel(db, 'other', edit), { code: 'CONFLICT' })
   const [saved] = await listAiModels(db)
   assert.equal(saved.name, 'Qwen 2B')
+  assert.equal(saved.artifactId, 'model')
   assert.deepEqual(saved.artifact, replacement)
   assert.deepEqual(saved.publishedArtifact, essential.artifact)
   assert.deepEqual(await modelCatalog(db), catalog)
@@ -184,13 +197,26 @@ test('GGUF metadata pins a Hugging Face link without downloading the file', asyn
 test('desktop model metadata follows the built-in download controls', async (t) => {
   const db = await database(t)
   const initial = await modelCatalog(db)
+  assert.ok(initial.models.every(({ url }) => /-q8_0\.gguf$/i.test(url)))
+  const legacy = await modelCatalog(db, 'legacy')
+  assert.deepEqual(
+    legacy.models.map(({ tier }) => tier),
+    initial.models.map(({ tier }) => tier),
+  )
+  assert.ok(legacy.models.every(({ url }) => !/-q8_0\.gguf$/i.test(url)))
   assert.deepEqual(
     initial.models.map(({ tier, download_enabled }) => [tier, download_enabled]),
     builtInAiModels.map(({ tier }) => [tier, false]),
   )
-  const action = { action: 'downloads', id: aiBalancedModel.id, enabled: true }
+  const action = { action: 'downloads', id: modelRegistryIds.balanced, enabled: true }
   await changeAiModel(db, 'u', action)
   const { models } = await modelCatalog(db)
+  assert.deepEqual(
+    (await modelCatalog(db, 'legacy')).models
+      .filter(({ download_enabled }) => download_enabled)
+      .map(({ tier }) => tier),
+    ['balanced'],
+  )
   assert.deepEqual(
     models.filter(({ download_enabled }) => download_enabled),
     [
@@ -207,7 +233,7 @@ test('desktop model metadata follows the built-in download controls', async (t) 
   await changeAiModel(db, 'u', { ...action, enabled: false })
   assert.deepEqual(await modelCatalog(db), initial)
 
-  await changeAiModel(db, 'u', { ...action, id: aiSearchModel.id })
+  await changeAiModel(db, 'u', { ...action, id: modelRegistryIds.search })
   const search = (await modelCatalog(db)).models.filter(({ tier }) => tier === 'search')
   assert.deepEqual(search, [
     {
@@ -215,10 +241,95 @@ test('desktop model metadata follows the built-in download controls', async (t) 
       revision: aiSearchModel.revision,
       bytes: aiSearchModel.bytes,
       sha256: aiSearchModel.sha256,
-      url: `${aiSearchModel.source}/resolve/${aiSearchModel.revision}/multilingual-e5-small.gguf`,
+      url: `${aiSearchModel.source}/resolve/${aiSearchModel.revision}/multilingual-e5-small-q8_0.gguf`,
       download_enabled: true,
     },
   ])
+
+  const currentOffer = await setModelAvailability(db, 'u', { enabled: true })
+  const legacyOffer = await modelAvailability(db, 'legacy')
+  assert.equal(currentOffer.model.id, 'qwen3.5-2b-q8-0')
+  assert.equal(legacyOffer.model.id, 'qwen3.5-2b-q4-k-m')
+  assert.notEqual(currentOffer.model.sha256, legacyOffer.model.sha256)
+  assert.equal(legacyOffer.enabled, true)
+  const withIds = await publishedModelCatalog(db, true)
+  assert.deepEqual(
+    withIds.models
+      .filter(({ tier }) => tier === 'essential')
+      .map(({ model_id, sha256, download_enabled }) => [model_id, sha256, download_enabled]),
+    [
+      [currentOffer.model.id, currentOffer.model.sha256, true],
+      [legacyOffer.model.id, legacyOffer.model.sha256, false],
+    ],
+  )
+  assert.ok((await publishedModelCatalog(db)).models.every((model) => !('model_id' in model)))
+})
+
+test('admin publishes a draft to the desktop catalog and keeps the earlier release for offline use', async (t) => {
+  const db = await database(t)
+  const id = 'review-fixture'
+  const revision = '1'.repeat(40)
+  const sha256 = 'e'.repeat(64)
+  const first = {
+    id,
+    action: 'create',
+    name: 'Review fixture',
+    mode: 'Review',
+    artifact: {
+      url: `https://huggingface.co/fixture/models/resolve/${revision}/review.gguf`,
+      revision,
+      bytes: 12_000,
+      sha256,
+      license: 'MIT',
+    },
+  }
+  const baseline = await publishedModelCatalog(db)
+  assert.equal(baseline.version, 2)
+  assert.equal(baseline.models.length, 10)
+  assert.ok(baseline.models.every((model) => !model.download_enabled))
+  await changeAiModel(db, 'u', first)
+  assert.deepEqual(await publishedModelCatalog(db), baseline)
+  const publish = { id, action: 'publish', tier: 'essential', version: 1 }
+  await assert.rejects(changeAiModel(db, 'u', { ...publish, version: 0 }), { code: 'CONFLICT' })
+  await changeAiModel(db, 'u', publish)
+  await changeAiModel(db, 'u', publish)
+  let [current] = (await publishedModelCatalog(db, true)).models
+  assert.deepEqual(current, {
+    tier: 'essential',
+    model_id: 'review',
+    name: first.name,
+    revision,
+    bytes: 12_000,
+    sha256,
+    url: first.artifact.url,
+    download_enabled: false,
+  })
+  await changeAiModel(db, 'u', { id, action: 'downloads', enabled: true })
+  const successor = 'c'.repeat(64)
+  const edit = {
+    ...first,
+    action: 'edit',
+    version: 1,
+    name: 'New review fixture',
+    artifact: { ...first.artifact, sha256: successor },
+  }
+  await changeAiModel(db, 'u', edit)
+  assert.equal((await publishedModelCatalog(db)).models[0].sha256, sha256)
+  await assert.rejects(changeAiModel(db, 'u', { ...publish, tier: 'search', version: 2 }), {
+    code: 'INVALID_INPUT',
+  })
+  await changeAiModel(db, 'u', { ...publish, version: 2 })
+  const { models } = await publishedModelCatalog(db)
+  current = models[0]
+  assert.equal(current.sha256, successor)
+  assert.equal(current.name, edit.name)
+  assert.equal(current.download_enabled, true)
+  assert.equal(models.find((model) => model.sha256 === sha256).download_enabled, false)
+  assert.ok(!(await modelCatalog(db, 'q8')).models.some((model) => model.sha256 === successor))
+  const { rows } = await db.execute(
+    "SELECT COUNT(*) AS total FROM audit_event WHERE event_type = 'ai_model.publish_release'",
+  )
+  assert.equal(rows[0].total, 2)
 })
 
 test('AI health spike sink requires a broad opted-in sample and a spike above baseline', async (t) => {
@@ -260,7 +371,7 @@ test('AI health spike sink requires a broad opted-in sample and a spike above ba
     db.batch(
       Array.from({ length: count }, () => ({
         sql: 'INSERT INTO ai_reporting_event (installation_id,id,model_id,kind,hour,received_at) VALUES (?,?,?,?,?,?)',
-        args: [installation, randomUUID(), aiModel.id, kind, hour, hour * hourMs],
+        args: [installation, randomUUID(), modelRegistryIds.essential, kind, hour, hour * hourMs],
       })),
       'write',
     )
@@ -325,7 +436,7 @@ test('optional reporting is consented, scoped, idempotent, and deletable', async
     args: [
       installationId,
       randomUUID(),
-      aiModel.id,
+      modelRegistryIds.essential,
       'installed',
       Math.floor(expired / 3_600_000),
       expired,
@@ -557,6 +668,7 @@ test('model inventory uses the latest diagnostics-only snapshot and deletion rem
     inventory: { sequence, aiEnabled, platform: 'macos-arm64', releases },
   })
   const essential = { model: 'essential', releaseSha256: aiModel.sha256 }
+  const { model: legacyEssential } = await modelAvailability(db, 'legacy')
   const balanced = { model: 'balanced', releaseSha256: aiBalancedModel.sha256 }
   const report = (event) =>
     updateAiReporting(db, 'u', 'a', {
@@ -567,9 +679,13 @@ test('model inventory uses the latest diagnostics-only snapshot and deletion rem
       partialAck: true,
       events: [event],
     })
-  const first = observed(1, [essential])
+  const first = observed(1, [essential, { ...essential, releaseSha256: legacyEssential.sha256 }])
   const newer = observed(2, [balanced])
   assert.deepEqual(await report(first), { accepted: [first.id] })
+  assert.deepEqual(
+    (await readAiReportUsage(db, 30)).releases.map(({ artifactId }) => artifactId).sort(),
+    [legacyEssential.id, aiModel.id],
+  )
   assert.deepEqual(await report(newer), { accepted: [newer.id] })
   assert.deepEqual(await report(first), { accepted: [first.id] })
   const forged = observed(3, [{ ...essential, releaseSha256: '1'.repeat(64) }])
@@ -581,13 +697,19 @@ test('model inventory uses the latest diagnostics-only snapshot and deletion rem
   assert.equal(summary.coverage.aiEnabled, 1)
   assert.equal(summary.coverage.reported, 1)
   assert.deepEqual(summary.releases, [
-    { model: aiBalancedModel.id, sha256: aiBalancedModel.sha256, installations: 1, accounts: 1 },
+    {
+      model: modelRegistryIds.balanced,
+      artifactId: aiBalancedModel.id,
+      sha256: aiBalancedModel.sha256,
+      installations: 1,
+      accounts: 1,
+    },
   ])
   assert.equal(summary.models[0].installations, 1)
   assert.equal((await readAiReports(db, 'other'))[0].lastReport > 0, true)
   const filters = aiReportingFilters({
     account: 'a',
-    model: aiBalancedModel.id,
+    model: modelRegistryIds.balanced,
     release: aiBalancedModel.sha256,
     platform: 'macos-arm64',
     state: 'enabled',
@@ -601,13 +723,23 @@ test('model inventory uses the latest diagnostics-only snapshot and deletion rem
   assert.throws(() => aiReportingFilters({ feature: '../../leak' }), { code: 'INVALID_INPUT' })
   const detail = await readAiInstallation(db, 'other', installationId, 30)
   assert.deepEqual(detail.inventory.releases, [
-    { modelId: aiBalancedModel.id, releaseSha256: aiBalancedModel.sha256 },
+    {
+      modelId: modelRegistryIds.balanced,
+      releaseSha256: aiBalancedModel.sha256,
+      artifactId: aiBalancedModel.id,
+    },
   ])
   assert.equal(detail.inventory.platform, 'macos-arm64')
   const search = observed(3, [{ model: 'search', releaseSha256: aiSearchModel.sha256 }])
   assert.deepEqual(await report(search), { accepted: [search.id] })
   assert.deepEqual((await readAiReportUsage(db, 30)).releases, [
-    { model: aiSearchModel.id, sha256: aiSearchModel.sha256, installations: 1, accounts: 1 },
+    {
+      model: modelRegistryIds.search,
+      artifactId: aiSearchModel.id,
+      sha256: aiSearchModel.sha256,
+      installations: 1,
+      accounts: 1,
+    },
   ])
   const empty = observed(4, [], false)
   assert.deepEqual(await report(empty), { accepted: [empty.id] })
@@ -716,11 +848,11 @@ test('model attempt reports retain cold load failures separately from completed 
   assert.equal(usage.features[0].executed, 1)
   assert.deepEqual(
     usage.models.map((row) => [row.model, row.jobs]),
-    [[aiModel.id, 1]],
+    [[modelRegistryIds.essential, 1]],
   )
   const attempts = usage.attempts.map(
-    ({ model, attempts, coldLoads, loaded, executed, failed }) => [
-      model,
+    ({ artifactId, attempts, coldLoads, loaded, executed, failed }) => [
+      artifactId,
       attempts,
       coldLoads,
       loaded,

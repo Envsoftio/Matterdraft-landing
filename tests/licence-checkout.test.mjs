@@ -111,6 +111,7 @@ test('catalogue seed, price snapshots, device minimum and idempotent test checko
   let createCount = 0
   let expectedAmount = 104700
   let expectedTerm = '1 month'
+  let expectedCallback = 'https://casepacket.legal/a/chamber/billing?checkout=return'
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (options.method === 'POST') {
       const request = JSON.parse(options.body)
@@ -119,6 +120,7 @@ test('catalogue seed, price snapshots, device minimum and idempotent test checko
       assert.ok(request.description.includes('Includes GST'))
       assert.equal(request.currency, 'INR')
       assert.equal(request.accept_partial, false)
+      assert.equal(request.callback_url, expectedCallback)
       storedLink = {
         id: `plink_test${createCount + 1}`,
         reference_id: request.reference_id,
@@ -139,9 +141,21 @@ test('catalogue seed, price snapshots, device minimum and idempotent test checko
     )
   })
 
-  const result = await checkoutPurchase(db, 'chamber', 'owner', { action: 'purchase', ...price })
+  const result = await checkoutPurchase(
+    db,
+    'chamber',
+    'owner',
+    { action: 'purchase', ...price },
+    'https://casepacket.legal',
+  )
   assert.equal(result.checkoutUrl, storedLink.short_url)
-  const reopened = await checkoutPurchase(db, 'chamber', 'owner', { action: 'resume' })
+  const reopened = await checkoutPurchase(
+    db,
+    'chamber',
+    'owner',
+    { action: 'resume' },
+    'https://preview.example.test',
+  )
   assert.equal(reopened.checkoutUrl, result.checkoutUrl)
   assert.equal(createCount, 1)
   await assert.rejects(reservePurchase(db, 'chamber', 'owner', price), { code: 'CONFLICT' })
@@ -236,6 +250,7 @@ test('catalogue seed, price snapshots, device minimum and idempotent test checko
   expectedAmount = 263472
   expectedTerm = '6 months'
   storedLink = undefined
+  expectedCallback = `${new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000').origin}/a/personal/billing?checkout=return`
   await checkoutPurchase(db, 'personal', 'owner', {
     action: 'purchase',
     ...soloPrice,

@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { applicationFailure } from './application-error.ts'
+import { requireSamePortalOrigin } from './portal-request-origin.ts'
 
 export async function readJsonBytes(event: H3Event, limit: number) {
   const headers = event.node.req.headers
@@ -25,11 +26,7 @@ export async function readJsonBytes(event: H3Event, limit: number) {
 }
 
 export async function readSameOriginJson(event: H3Event): Promise<Record<string, unknown>> {
-  if (
-    event.node.req.headers.origin !==
-    new URL(process.env.BETTER_AUTH_URL || 'http://localhost:3000').origin
-  )
-    applicationFailure(403)
+  requireSamePortalOrigin(event)
   const bytes = await readJsonBytes(event, 49152)
   try {
     const input: unknown = JSON.parse(bytes.toString('utf8'))

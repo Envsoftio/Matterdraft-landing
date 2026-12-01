@@ -297,7 +297,7 @@ async function expirePurchase(db: Client, id: string) {
   })
 }
 
-async function checkPurchase(db: Client, row: Row, allowCreate: boolean) {
+async function checkPurchase(db: Client, row: Row, allowCreate: boolean, portalOrigin?: string) {
   const id = String(row.id)
   const expiresAt = Number(row.expires_at)
   const link = row.link_id ? await getPaymentLink(String(row.link_id)) : await findPaymentLink(id)
@@ -319,6 +319,7 @@ async function checkPurchase(db: Client, row: Row, allowCreate: boolean) {
     expiresAt,
     String(row.account_id),
     Number(row.access_months),
+    portalOrigin,
   ).catch(async () => {
     const existing = await findPaymentLink(id)
     if (!existing) applicationFailure(503)
@@ -348,11 +349,14 @@ export async function checkoutPurchase(
   accountId: string,
   buyerId: string,
   input: Record<string, unknown>,
+  portalOrigin?: string,
 ) {
   if (!checkoutEnabled()) applicationFailure(503)
   const pending = await pendingPurchase(db, accountId)
   if (input.action === 'check' || input.action === 'resume') {
-    const checkoutUrl = pending ? await checkPurchase(db, pending, input.action === 'resume') : null
+    const checkoutUrl = pending
+      ? await checkPurchase(db, pending, input.action === 'resume', portalOrigin)
+      : null
     return { checkoutUrl }
   }
   if (input.action !== 'purchase') applicationFailure(422)
@@ -360,7 +364,7 @@ export async function checkoutPurchase(
   const code = normalizeCouponCode(input.couponCode)
   if (code) await reconcileExpiredCouponPurchases(db, code)
   const row = await reservePurchase(db, accountId, buyerId, input)
-  return { checkoutUrl: await checkPurchase(db, row, true) }
+  return { checkoutUrl: await checkPurchase(db, row, true, portalOrigin) }
 }
 
 export async function reconcilePaymentWebhook(db: Client, reference: string, linkId: string) {

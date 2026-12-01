@@ -29,13 +29,11 @@ const manifest = {
     Object.keys(updateNames).map((key) => [key, { signature: 'fixture-signature' }]),
   ),
 }
-const updates = Object.values(updateNames)
-  .slice(0, 2)
-  .map((name, index) => ({
-    id: 10 + index,
-    size: Buffer.byteLength(bytes),
-    name: `CasePacket-0.1.1-${name}`,
-  }))
+const updates = Object.values(updateNames).map((name, index) => ({
+  id: 10 + index,
+  size: Buffer.byteLength(bytes),
+  name: `CasePacket-0.1.1-${name}`,
+}))
 const metadata = { name: 'latest.json', id: 20, size: 200 }
 const release = {
   tag_name: tag,

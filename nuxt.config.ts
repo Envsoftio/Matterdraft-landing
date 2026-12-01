@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { casePacketEnv } from './lib/casepacket-env.mjs'
-import { assetRedirects, assetRedirectStatus } from './scripts/asset-redirects.mjs'
 import { discoveryHeaders, NO_INDEX } from './scripts/discovery.mjs'
 import { loadSiteConfig } from './scripts/site-config.mjs'
 
@@ -15,7 +14,35 @@ export default defineNuxtConfig({
   telemetry: false,
   ssr: true,
   css: ['~/assets/css/main.css', '~/assets/css/portal.css'],
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    environments: {
+      client: {
+        build: {
+          rolldownOptions: {
+            output: {
+              // Consolidate shared code while leaving account and staff pages lazy.
+              codeSplitting: {
+                groups: [
+                  { name: 'app-entry', tags: ['$initial'], priority: 10 },
+                  {
+                    name: 'reka-ui',
+                    test: /[\\/]node_modules[\\/]reka-ui[\\/]/,
+                    includeDependenciesRecursively: false,
+                  },
+                  {
+                    name: 'icons',
+                    test: /[\\/]node_modules[\\/]@lucide[\\/]vue[\\/]/,
+                    includeDependenciesRecursively: false,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
+  },
   typescript: { strict: true, typeCheck: false },
   sourcemap: { server: false, client: false },
   runtimeConfig: {
@@ -80,12 +107,6 @@ export default defineNuxtConfig({
   ],
   routeRules: {
     ...Object.fromEntries(Object.entries(seoHeaders).map(([path, headers]) => [path, { headers }])),
-    ...Object.fromEntries(
-      Object.entries(assetRedirects).map(([path, to]) => [
-        path,
-        { redirect: { to, statusCode: assetRedirectStatus } },
-      ]),
-    ),
     '/**': {
       headers: {
         'X-Content-Type-Options': 'nosniff',

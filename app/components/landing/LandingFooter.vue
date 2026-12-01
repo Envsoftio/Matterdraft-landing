@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue'
 import site from '~~/content/site.json'
+import supportEmail from '~/data/support-contact'
 
 defineProps<{ policy?: boolean }>()
 </script>
@@ -41,7 +42,7 @@ defineProps<{ policy?: boolean }>()
           <NuxtLink to="/terms">Terms</NuxtLink>
           <NuxtLink to="/refund-policy">Refund policy</NuxtLink>
           <NuxtLink to="/portal">Account portal</NuxtLink>
-          <a href="mailto:hello@matterdraft.legal">Contact support</a>
+          <a :href="`mailto:${supportEmail}`">Contact support</a>
         </nav>
       </div>
       <div class="footer-baseline">

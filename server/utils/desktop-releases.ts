@@ -81,17 +81,14 @@ export function findReleaseAsset(release: GithubRelease, name: string): GithubAs
   )
 }
 
-// Each previously published release keeps its original asset names.
-export const desktopReleaseBrands = [
-  { prefix: 'CasePacket', macAppBundle: 'CasePacket.app' },
-  { prefix: 'MatterDraft-Studio', macAppBundle: 'MatterDraft Studio.app' },
-] as const
-
-export async function openReleaseAsset(asset: GithubAsset) {
+export async function openReleaseAsset(
+  asset: GithubAsset,
+  timeout = asset.name === 'latest.json' ? 10_000 : 15 * 60_000,
+) {
   const response = await githubRequest(
     `/releases/assets/${asset.id}`,
     'application/octet-stream',
-    asset.name === 'latest.json' ? 10_000 : 15 * 60_000,
+    timeout,
   )
   if (
     response.status === 200 &&

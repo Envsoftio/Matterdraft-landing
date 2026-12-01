@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { verifyInstallerAvailability } from '../scripts/verify-installers.mjs'
 
 const platforms = ['macOS-arm64.dmg', 'macOS-x64.dmg', 'Windows-x64.exe', 'Linux-x64.AppImage']
 
@@ -13,7 +14,7 @@ function release(run, prerelease, brand = 'CasePacket') {
   return { tag_name: tag, draft: false, prerelease, assets }
 }
 
-test('Desktop downloads prefer the complete regular release and retain legacy prereleases', async (t) => {
+test('Desktop downloads prefer the complete regular release and omit legacy packages', async (t) => {
   const token = process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
   process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
   t.after(() => {
@@ -28,10 +29,11 @@ test('Desktop downloads prefer the complete regular release and retain legacy pr
   const stable = { ...release(11, false), tag_name: 'v0.1.2' }
   const fixtures = [
     [current, [legacy, incomplete, current, draft, stable]],
-    [legacy, [legacy, incomplete, draft, stable]],
+    [null, [legacy, incomplete, draft, stable]],
   ]
   for (const [chosen, releases] of fixtures) {
-    await t.test(chosen.tag_name, async (t) => {
+    const scenario = chosen?.tag_name || 'empty'
+    await t.test(scenario, async (t) => {
       t.mock.method(globalThis, 'fetch', async (url, options) => {
         assert.equal(
           url,
@@ -41,22 +43,93 @@ test('Desktop downloads prefer the complete regular release and retain legacy pr
         return Response.json(releases)
       })
       const { getDesktopInstallers } = await import(
-        `../server/utils/desktop-installers.ts?${chosen.tag_name}`
+        `../server/utils/desktop-installers.ts?${scenario}`
       )
       const installers = await getDesktopInstallers()
       assert.deepEqual(
         installers.map((installer) => installer.asset),
-        chosen.assets,
+        chosen?.assets ?? [],
       )
       assert.ok(installers.every((installer) => installer.unsigned))
-      assert.equal(
-        installers[0].macAppBundle,
-        chosen === legacy ? 'MatterDraft Studio.app' : 'CasePacket.app',
-      )
+      if (chosen) assert.equal(installers[0].macAppBundle, 'CasePacket.app')
       const { listDesktopInstallers } = await import(
-        `../server/utils/desktop-installers.ts?${chosen.tag_name}`
+        `../server/utils/desktop-installers.ts?${scenario}`
       )
       assert.ok((await listDesktopInstallers()).every((entry) => !Object.hasOwn(entry, 'asset')))
     })
   }
+})
+
+test('installer preflight requires the tested CasePacket release and reachable installers', async (t) => {
+  const token = process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => {
+    if (token === undefined) delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+    else process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = token
+  })
+  const upstream = 'https://api.github.com/repos/Envsoftio/advocate_app'
+  const cdn = 'https://release-assets.githubusercontent.com/fixture/'
+  const published = release(24, false)
+  const tag = published.tag_name
+  const probes = []
+  let cdnStatus = 206
+  let cdnSize = 100
+  let directSize = 100
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === upstream + '/releases?per_page=30') return Response.json([published])
+    const id = new URL(url).pathname.split('/').at(-1)
+    if (url.startsWith(upstream + '/releases/assets/')) {
+      assert.equal(options.headers.Authorization, 'Bearer fixture-token')
+      if (id !== String(published.assets[0].id)) return Response.redirect(cdn + id)
+      probes.push(id)
+      return new Response(new Uint8Array(directSize ?? published.assets[0].size), {
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          ...(directSize !== null && { 'Content-Length': String(directSize) }),
+        },
+      })
+    }
+    assert.equal(url, cdn + id)
+    assert.equal(options.headers.Range, 'bytes=0-0')
+    assert.equal(new Headers(options.headers).has('authorization'), false)
+    probes.push(id)
+    return new Response('a', {
+      status: cdnStatus,
+      headers: { 'Content-Range': `bytes 0-0/${cdnSize}` },
+    })
+  })
+  const { getDesktopInstallers } =
+    await import('../server/utils/desktop-installers.ts?availability')
+  const installers = await getDesktopInstallers()
+  const previous = installers.map((installer) => ({
+    ...installer,
+    asset: {
+      ...installer.asset,
+      name: installer.asset.name.replace('CasePacket', 'MatterDraft-Studio'),
+    },
+  }))
+  for (const [expectedTag, feed] of [
+    [tag, []],
+    [tag, installers.slice(1)],
+    [tag, previous],
+    ['v0.1.1-unsigned.25', installers],
+  ]) {
+    await assert.rejects(verifyInstallerAvailability(expectedTag, feed), /must select the tested/)
+  }
+  assert.deepEqual(probes, [])
+  await verifyInstallerAvailability(tag, installers)
+  assert.deepEqual(
+    probes,
+    published.assets.map((asset) => String(asset.id)),
+  )
+  directSize = null
+  await verifyInstallerAvailability(tag, installers)
+  directSize = 7
+  await assert.rejects(verifyInstallerAvailability(tag, installers), /installer for macos-arm64/)
+  directSize = 100
+  cdnSize = 1
+  await assert.rejects(verifyInstallerAvailability(tag, installers), /installer for macos-x64/)
+  cdnSize = 100
+  cdnStatus = 403
+  await assert.rejects(verifyInstallerAvailability(tag, installers), /installer for macos-x64/)
 })

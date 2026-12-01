@@ -543,6 +543,11 @@ export const aiModelRelease = sqliteTable('ai_model_release', {
   sourceUrl: text('source_url').notNull(),
   license: text('license').notNull(),
   firstPublishedAt: integer('first_published_at'),
+  desktopTier: text('desktop_tier', {
+    enum: ['essential', 'balanced', 'advanced', 'professional', 'search'],
+  }),
+  desktopName: text('desktop_name'),
+  desktopPublishedAt: integer('desktop_published_at'),
 })
 
 export const aiCompatibleProfile = sqliteTable(

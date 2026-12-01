@@ -1,5 +1,7 @@
+import { portalBaseUrl } from '../../../../lib/portal-origins.ts'
 import { applicationFailure, applicationRoute } from '../../../utils/application-error'
 import { requireDesktopUpdateAccount } from '../../../utils/desktop-update-account'
+import { portalRequestOrigin } from '../../../utils/portal-request-origin'
 import {
   getDesktopUpdateManifest,
   isDesktopUpdateChannel,
@@ -11,7 +13,7 @@ export default applicationRoute('/api/desktop/updates/[channel]', async (event) 
   if (channel === 'verification') return sendNoContent(event)
   if (!isDesktopUpdateChannel(channel)) applicationFailure(404)
   await requireDesktopUpdateAccount(event)
-  const origin = process.env.BETTER_AUTH_URL || 'http://localhost:3000'
+  const origin = portalRequestOrigin(event) ?? new URL(portalBaseUrl()).origin
   const manifest = await getDesktopUpdateManifest(channel, origin)
   return manifest ?? sendNoContent(event)
 })

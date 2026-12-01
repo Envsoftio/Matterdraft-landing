@@ -51,16 +51,16 @@ export async function activateDesktopTrial(db: Client, accountId: string, userId
       })
     }
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
-    const header = encode({ alg: 'EdDSA', typ: 'matterdraft-trial+jwt', kid: key.keyId })
+    const header = encode({ alg: 'EdDSA', typ: 'casepacket-trial+jwt', kid: key.keyId })
     const payload = encode({
-      iss: 'matterdraft-licensing',
-      aud: 'matterdraft-studio-desktop',
+      iss: 'casepacket-licensing',
+      aud: 'casepacket-desktop',
       sub: userId,
       accountId,
       iat: Math.floor(now / 1000),
       exp: Math.ceil(expiresAt / 1000),
       expiresAt,
-      version: 2,
+      version: 3,
     })
     const input = `${header}.${payload}`
     const grant = `${input}.${sign(null, Buffer.from(input), key.privateKey).toString('base64url')}`

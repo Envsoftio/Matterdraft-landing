@@ -253,6 +253,20 @@
       "when": 1796042700000,
       "tag": "0035_casepacket_desktop_client",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1796122800000,
+      "tag": "0039_casepacket_only_desktop_client",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1796122800001,
+      "tag": "0040_desktop_model_publications",
+      "breakpoints": true
     }
   ]
 }

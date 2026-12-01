@@ -4,6 +4,7 @@ import { requireAccount } from '../../../utils/customer-account'
 import { readSameOriginJson } from '../../../utils/json-request'
 import { canManageBilling } from '../../../utils/licence-access'
 import { checkoutPurchase, quoteCouponPurchase } from '../../../utils/licence-purchases'
+import { portalRequestOrigin } from '../../../utils/portal-request-origin'
 
 export default applicationRoute('/api/accounts/[accountId]/checkout', async (event) => {
   setHeader(event, 'Cache-Control', 'private, no-store')
@@ -16,5 +17,6 @@ export default applicationRoute('/api/accounts/[accountId]/checkout', async (eve
       checkoutUrl: null,
     }
   }
-  return { ...(await checkoutPurchase(client, account.id, user.id, input)), quote: null }
+  const origin = portalRequestOrigin(event) ?? undefined
+  return { ...(await checkoutPurchase(client, account.id, user.id, input, origin)), quote: null }
 })

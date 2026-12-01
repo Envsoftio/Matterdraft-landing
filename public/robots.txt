@@ -40,4 +40,4 @@ Disallow: /portal$
 Disallow: /portal/
 Disallow: /portal?
 
-Sitemap: https://matterdraft.legal/sitemap.xml
+Sitemap: https://casepacket.legal/sitemap.xml

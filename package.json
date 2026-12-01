@@ -24,6 +24,7 @@
     "portal:auth-schema": "auth generate --config ./lib/auth.ts --adapter drizzle --dialect sqlite --output ./lib/auth-schema.ts -y",
     "db:generate-migration": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "desktop:verify-installers": "node scripts/verify-installers.mjs",
     "staff:grant-access": "node scripts/grant-staff-access.mjs"
   },
   "dependencies": {
