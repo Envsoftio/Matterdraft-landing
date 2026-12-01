@@ -134,6 +134,58 @@ test('the callback cleanup works when the superseded restoration was already app
   })
 })
 
+test('the callback cleanup preserves the original migration entry on upgrade', async (t) => {
+  const before = mkdtempSync(join(tmpdir(), 'casepacket-callback-migration-'))
+  const db = createClient({ url: 'file::memory:' })
+  t.after(() => {
+    db.close()
+    rmSync(before, { recursive: true })
+  })
+  const originalCleanup = {
+    idx: 43,
+    version: '6',
+    when: 1796148600002,
+    tag: '0043_remove_retired_desktop_callbacks',
+    breakpoints: true,
+  }
+  cpSync('drizzle', before, { recursive: true })
+  cpSync(
+    `drizzle/superseded/${originalCleanup.tag}.sql`,
+    join(before, `${originalCleanup.tag}.sql`),
+  )
+  const journalPath = join(before, 'meta', '_journal.json')
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
+  const replacement = journal.entries.find(
+    ({ tag }) => tag === '0045_remove_retired_desktop_callbacks',
+  )
+  journal.entries = [...journal.entries.filter(({ idx }) => idx <= 44), originalCleanup].sort(
+    (a, b) => a.idx - b.idx,
+  )
+  writeFileSync(journalPath, JSON.stringify(journal))
+  await migrate(drizzle(db), { migrationsFolder: before })
+  const readCleanupHistory = () =>
+    db.execute({
+      sql: 'SELECT hash, created_at FROM __drizzle_migrations WHERE created_at IN (?, ?) ORDER BY created_at',
+      args: [originalCleanup.when, replacement.when],
+    })
+  const { rows: initialHistory } = await readCleanupHistory()
+  assert.equal(initialHistory.length, 1)
+  await db.execute({
+    sql: 'UPDATE oauth_client SET post_logout_redirect_uris = ? WHERE client_id = ?',
+    args: [JSON.stringify(['legal.matterdraft.studio:/oauth/logout']), clientId],
+  })
+
+  await migrate(drizzle(db), { migrationsFolder: './drizzle' })
+  const { rows: finalHistory } = await readCleanupHistory()
+  assert.deepEqual(finalHistory[0], initialHistory[0])
+  assert.equal(finalHistory[1].created_at, replacement.when)
+  const { rows } = await db.execute({
+    sql: 'SELECT post_logout_redirect_uris FROM oauth_client WHERE client_id = ?',
+    args: [clientId],
+  })
+  assert.deepEqual(rows, [{ post_logout_redirect_uris: '[]' }])
+})
+
 test('upgrading preserves earlier desktop registrations and fails on a conflicting built-in ID', async (t) => {
   const db = createClient({ url: 'file::memory:' })
   t.after(() => db.close())

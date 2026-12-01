@@ -17,7 +17,7 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
    [`0039_casepacket_only_desktop_client`](../drizzle/0039_casepacket_only_desktop_client.sql) registers
    `casepacket-desktop` with its single CasePacket callback. Migration
    [`0042_retire_matterdraft_desktop_client`](../drizzle/0042_retire_matterdraft_desktop_client.sql) disables the old
-   built-in client. Migration [`0043_remove_retired_desktop_callbacks`](../drizzle/0043_remove_retired_desktop_callbacks.sql)
+   built-in client. Migration [`0045_remove_retired_desktop_callbacks`](../drizzle/0045_remove_retired_desktop_callbacks.sql)
    removes the retired scheme from stored sign-in and sign-out callbacks. The migrations preserve account records,
    consent, grant rows and audit history.
 4. Deploy the updated portal and verify the retired callback and refresh token are rejected. Verify browser sign-in,
