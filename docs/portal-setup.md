@@ -12,7 +12,7 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
    with the release read credential to confirm the exact four installers are reachable. Check the downloaded macOS
    Developer ID signatures and notarization, Windows Authenticode, and the Linux AppImage's detached release signature
    with the established stable key. Confirm an upgrade from the published release under a disposable OS profile.
-   Hold the retirement deployment if the manual installer cannot be reached or its signature fails verification.
+   Hold the retirement deployment until the signed installer is reachable and the signature and installed upgrade pass.
 3. Back up the intended database and run `npm run db:migrate`. Migration
    [`0039_casepacket_only_desktop_client`](../drizzle/0039_casepacket_only_desktop_client.sql) registers
    `casepacket-desktop` with its single CasePacket callback. Migration

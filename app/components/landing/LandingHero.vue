@@ -222,7 +222,7 @@ function finishGesture(event: PointerEvent) {
             <p class="paper-note">{{ file.recordNote }}</p>
             <footer>
               <span>{{ matterName }}</span>
-              <span class="code-tag">BATES NO. MD-{{ String(file.start).padStart(4, '0') }}</span>
+              <span class="code-tag">BATES NO. CP-{{ String(file.start).padStart(4, '0') }}</span>
             </footer>
           </article>
         </div>

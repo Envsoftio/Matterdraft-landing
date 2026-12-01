@@ -81,7 +81,7 @@ createServer(async (request, response) => {
       relative(directory, file)
         .split(sep)
         .join('/')
-        .replace(/(?:^|\/)index\.html$/, '')
+        .replace(/(^|\/)index\.html$/, '$1')
     const headers = {
       ...deployment.commonHeaders,
       'Content-Type': mime[extname(file)] || 'application/octet-stream',
