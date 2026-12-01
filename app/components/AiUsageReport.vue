@@ -20,10 +20,10 @@ const features: Record<string, string> = {
   'AI-16': 'Hearing preparation brief',
 }
 const modelNames: Record<string, string> = {
-  'qwen3.5-2b-q4-k-m': 'Essential',
-  'qwen3.5-4b-q4-k-m': 'Balanced',
-  'qwen3.5-9b-q4-k-m': 'Advanced',
-  'qwen3.5-27b-q4-k-m': 'Professional',
+  'qwen3.5-2b': 'Essential',
+  'qwen3.5-4b': 'Balanced',
+  'qwen3.5-9b': 'Advanced',
+  'qwen3.5-27b': 'Professional',
   'multilingual-e5-small-q8': 'Search model',
 }
 const healthLabels: Record<string, string> = {

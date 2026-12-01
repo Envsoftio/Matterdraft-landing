@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
@@ -31,10 +34,15 @@ import {
   updateAiReporting,
 } from '../server/utils/ai-reporting.ts'
 
-async function database(t) {
+const essentialQ4 = {
+  id: 'qwen3.5-2b-q4-k-m',
+  sha256: 'aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223',
+}
+
+async function database(t, migrationsFolder = './drizzle') {
   const db = createClient({ url: 'file::memory:' })
   t.after(() => db.close())
-  await migrate(drizzle(db), { migrationsFolder: './drizzle' })
+  await migrate(drizzle(db), { migrationsFolder })
   await db.batch(
     [
       "INSERT INTO user (id,email,name) VALUES ('u','u@example.test','Verified advocate'), ('other','other@example.test','Other advocate')",
@@ -55,6 +63,7 @@ test('model registry preserves built-in pins and audits draft edits and download
     ['essential', 'balanced', 'advanced', 'professional', 'search'],
   )
   const [essential] = defaults
+  assert.equal(essential.id, 'qwen3.5-2b')
   assert.equal(essential.artifactId, 'qwen3.5-2b-q8-0')
   assert.deepEqual(
     defaults.map(({ artifactId }) => artifactId),
@@ -62,7 +71,7 @@ test('model registry preserves built-in pins and audits draft edits and download
   )
   const edit = { action: 'edit', id: essential.id, version: 0, name: 'Qwen 2B', mode: 'Essential' }
   const replacement = {
-    url: 'https://huggingface.co/test/model/resolve/replacement/model.gguf',
+    url: 'https://huggingface.co/test/model/resolve/replacement/model-Q8_0.gguf',
     revision: 'replacement',
     bytes: 150_000_000,
     sha256: 'f'.repeat(64),
@@ -72,7 +81,7 @@ test('model registry preserves built-in pins and audits draft edits and download
   await assert.rejects(changeAiModel(db, 'other', edit), { code: 'CONFLICT' })
   const [saved] = await listAiModels(db)
   assert.equal(saved.name, 'Qwen 2B')
-  assert.equal(saved.artifactId, 'model')
+  assert.equal(saved.artifactId, 'model-q8-0')
   assert.deepEqual(saved.artifact, replacement)
   assert.deepEqual(saved.publishedArtifact, essential.artifact)
   assert.deepEqual(await modelCatalog(db), catalog)
@@ -198,12 +207,15 @@ test('desktop model metadata follows the built-in download controls', async (t) 
   const db = await database(t)
   const initial = await modelCatalog(db)
   assert.ok(initial.models.every(({ url }) => /-q8_0\.gguf$/i.test(url)))
-  const legacy = await modelCatalog(db, 'legacy')
+  const legacy = await modelCatalog(db, { legacySearch: true })
   assert.deepEqual(
-    legacy.models.map(({ tier }) => tier),
-    initial.models.map(({ tier }) => tier),
+    legacy.models.filter(({ tier }) => tier !== 'search'),
+    initial.models.filter(({ tier }) => tier !== 'search'),
   )
-  assert.ok(legacy.models.every(({ url }) => !/-q8_0\.gguf$/i.test(url)))
+  assert.match(
+    legacy.models.find(({ tier }) => tier === 'search').url,
+    /multilingual-e5-small\.gguf$/,
+  )
   assert.deepEqual(
     initial.models.map(({ tier, download_enabled }) => [tier, download_enabled]),
     builtInAiModels.map(({ tier }) => [tier, false]),
@@ -212,7 +224,7 @@ test('desktop model metadata follows the built-in download controls', async (t) 
   await changeAiModel(db, 'u', action)
   const { models } = await modelCatalog(db)
   assert.deepEqual(
-    (await modelCatalog(db, 'legacy')).models
+    (await modelCatalog(db, { legacySearch: true })).models
       .filter(({ download_enabled }) => download_enabled)
       .map(({ tier }) => tier),
     ['balanced'],
@@ -247,22 +259,153 @@ test('desktop model metadata follows the built-in download controls', async (t) 
   ])
 
   const currentOffer = await setModelAvailability(db, 'u', { enabled: true })
-  const legacyOffer = await modelAvailability(db, 'legacy')
+  assert.deepEqual(await modelAvailability(db), currentOffer)
   assert.equal(currentOffer.model.id, 'qwen3.5-2b-q8-0')
-  assert.equal(legacyOffer.model.id, 'qwen3.5-2b-q4-k-m')
-  assert.notEqual(currentOffer.model.sha256, legacyOffer.model.sha256)
-  assert.equal(legacyOffer.enabled, true)
   const withIds = await publishedModelCatalog(db, true)
   assert.deepEqual(
     withIds.models
       .filter(({ tier }) => tier === 'essential')
       .map(({ model_id, sha256, download_enabled }) => [model_id, sha256, download_enabled]),
-    [
-      [currentOffer.model.id, currentOffer.model.sha256, true],
-      [legacyOffer.model.id, legacyOffer.model.sha256, false],
-    ],
+    [[currentOffer.model.id, currentOffer.model.sha256, true]],
   )
   assert.ok((await publishedModelCatalog(db)).models.every((model) => !('model_id' in model)))
+})
+
+test('Q8 cutover preserves existing tier settings and release-level reporting', async (t) => {
+  const before = mkdtempSync(join(tmpdir(), 'casepacket-qwen-cutover-'))
+  t.after(() => rmSync(before, { recursive: true }))
+  cpSync('drizzle', before, { recursive: true })
+  const journalPath = join(before, 'meta', '_journal.json')
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
+  journal.entries = journal.entries.filter(({ idx }) => idx < 44)
+  writeFileSync(journalPath, JSON.stringify(journal))
+  const db = await database(t, before)
+  const qwen = builtInAiModels.filter(({ tier }) => tier !== 'search')
+  const controls = qwen.map(({ tier }, index) => [modelRegistryIds[tier], Number(index < 2)])
+  for (const [id, enabled] of controls) {
+    await db.execute({
+      sql: 'INSERT INTO ai_model_availability VALUES (?, ?, 23, ?)',
+      args: [`${id}-q4-k-m`, enabled, 'u'],
+    })
+  }
+  await db.batch(
+    [
+      `INSERT INTO ai_model (id, name, mode, revision) VALUES
+        ('qwen3.5-2b-q4-k-m', 'Configured Essential', 'Review', 3)`,
+      `INSERT INTO ai_model (id,name,mode,artifact_url,artifact_revision,artifact_bytes,artifact_sha256,artifact_license,revision)
+        VALUES ('qwen3.5-2b','Separate draft','Review','https://huggingface.co/test/model-Q8_0.gguf',
+          'fixture',8,'${'b'.repeat(64)}','MIT',1)`,
+      "INSERT INTO ai_model_availability VALUES ('qwen3.5-2b', 0, 42, 'other')",
+    ],
+    'write',
+  )
+  const professional = qwen.find(({ tier }) => tier === 'professional').model
+  await db.execute({
+    sql: `UPDATE ai_model_release SET model_id = ?, desktop_tier = NULL, desktop_name = NULL,
+      desktop_published_at = NULL WHERE sha256 = ?`,
+    args: [professional.id, professional.sha256],
+  })
+  const now = Date.now()
+  const hour = Math.floor(now / 3_600_000)
+  const jobId = randomUUID()
+  await db.batch(
+    [
+      {
+        sql: `INSERT INTO ai_reporting_installation
+          (id,account_id,user_id,enabled,feature_activity,consent_version,updated_at)
+          VALUES ('previous-install','a','u',1,1,1,?)`,
+        args: [now],
+      },
+      {
+        sql: `INSERT INTO ai_reporting_event
+          (installation_id,id,model_id,kind,hour,received_at,job_id,feature,outcome,duration_ms,executed,used_models)
+          VALUES ('previous-install','event',?,'job_terminal',?,?,?,'AI-01','completed',20,1,?)`,
+        args: [
+          essentialQ4.id,
+          hour,
+          now,
+          jobId,
+          JSON.stringify([essentialQ4.id, `${modelRegistryIds.balanced}-q4-k-m`]),
+        ],
+      },
+      {
+        sql: `INSERT INTO ai_reporting_model_attempt
+          (installation_id,id,job_id,feature,model_id,release_sha256,backend,outcome,hour,received_at,duration_ms)
+          VALUES ('previous-install','attempt',?,'AI-01',?,?,'cpu','completed',?,?,20)`,
+        args: [jobId, essentialQ4.id, essentialQ4.sha256, hour, now],
+      },
+      {
+        sql: `INSERT INTO ai_reporting_inventory
+          VALUES ('previous-install',1,7,?,?,1,'macos-arm64',?)`,
+        args: [
+          hour,
+          now,
+          JSON.stringify([{ modelId: essentialQ4.id, releaseSha256: essentialQ4.sha256 }]),
+        ],
+      },
+    ],
+    'write',
+  )
+  const migrationsFolder = './drizzle'
+  await migrate(drizzle(db), { migrationsFolder })
+  await migrate(drizzle(db), { migrationsFolder })
+
+  const registry = await listAiModels(db)
+  assert.equal(registry[0].name, 'Configured Essential')
+  assert.equal(registry[0].version, 3)
+  assert.equal(registry[0].downloads, true)
+  const separate = registry.find(({ name }) => name === 'Separate draft')
+  assert.match(separate.id, /^qwen3\.5-2b-custom-/)
+  assert.equal(separate.downloads, false)
+  assert.deepEqual(
+    (
+      await db.execute(
+        'SELECT model_id, enabled, updated_at, updated_by_user_id FROM ai_model_availability',
+      )
+    ).rows.filter(({ model_id }) => model_id !== separate.id),
+    controls.map(([model_id, enabled]) => ({
+      model_id,
+      enabled,
+      updated_at: 23,
+      updated_by_user_id: 'u',
+    })),
+  )
+  const { models } = await publishedModelCatalog(db, true)
+  for (const { tier, model } of qwen) {
+    const releases = models.filter((release) => release.tier === tier)
+    assert.deepEqual(
+      releases.map(({ model_id, sha256, download_enabled }) => [
+        model_id,
+        sha256,
+        download_enabled,
+      ]),
+      [
+        [
+          model.id,
+          model.sha256,
+          Boolean(controls.find(([id]) => id === modelRegistryIds[tier])[1]),
+        ],
+      ],
+    )
+  }
+  const usage = await readAiReportUsage(db, 30)
+  assert.deepEqual(
+    usage.models.map(({ model, jobs }) => [model, jobs]),
+    [
+      [modelRegistryIds.essential, 1],
+      [modelRegistryIds.balanced, 1],
+    ],
+  )
+  assert.deepEqual(
+    usage.attempts.map(({ model, artifactId, release }) => [model, artifactId, release]),
+    [[modelRegistryIds.essential, essentialQ4.id, essentialQ4.sha256]],
+  )
+  assert.deepEqual(
+    usage.releases.map(({ model, artifactId, sha256 }) => [model, artifactId, sha256]),
+    [[modelRegistryIds.essential, essentialQ4.id, essentialQ4.sha256]],
+  )
+  assert.equal(aiReportingFilters({ model: essentialQ4.id }).model, modelRegistryIds.essential)
+  assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
 })
 
 test('admin publishes a draft to the desktop catalog and keeps the earlier release for offline use', async (t) => {
@@ -276,7 +419,7 @@ test('admin publishes a draft to the desktop catalog and keeps the earlier relea
     name: 'Review fixture',
     mode: 'Review',
     artifact: {
-      url: `https://huggingface.co/fixture/models/resolve/${revision}/review.gguf`,
+      url: `https://huggingface.co/fixture/models/resolve/${revision}/review-Q4_K_M.gguf`,
       revision,
       bytes: 12_000,
       sha256,
@@ -285,18 +428,22 @@ test('admin publishes a draft to the desktop catalog and keeps the earlier relea
   }
   const baseline = await publishedModelCatalog(db)
   assert.equal(baseline.version, 2)
-  assert.equal(baseline.models.length, 10)
+  assert.equal(baseline.models.length, 6)
   assert.ok(baseline.models.every((model) => !model.download_enabled))
   await changeAiModel(db, 'u', first)
   assert.deepEqual(await publishedModelCatalog(db), baseline)
   const publish = { id, action: 'publish', tier: 'essential', version: 1 }
   await assert.rejects(changeAiModel(db, 'u', { ...publish, version: 0 }), { code: 'CONFLICT' })
+  await assert.rejects(changeAiModel(db, 'u', publish), { code: 'INVALID_INPUT' })
+  first.artifact.url = first.artifact.url.replace('Q4_K_M', 'Q8_0')
+  await changeAiModel(db, 'u', { ...first, action: 'edit', version: 1 })
+  publish.version = 2
   await changeAiModel(db, 'u', publish)
   await changeAiModel(db, 'u', publish)
   let [current] = (await publishedModelCatalog(db, true)).models
   assert.deepEqual(current, {
     tier: 'essential',
-    model_id: 'review',
+    model_id: 'review-q8-0',
     name: first.name,
     revision,
     bytes: 12_000,
@@ -309,23 +456,23 @@ test('admin publishes a draft to the desktop catalog and keeps the earlier relea
   const edit = {
     ...first,
     action: 'edit',
-    version: 1,
+    version: 2,
     name: 'New review fixture',
     artifact: { ...first.artifact, sha256: successor },
   }
   await changeAiModel(db, 'u', edit)
   assert.equal((await publishedModelCatalog(db)).models[0].sha256, sha256)
-  await assert.rejects(changeAiModel(db, 'u', { ...publish, tier: 'search', version: 2 }), {
+  await assert.rejects(changeAiModel(db, 'u', { ...publish, tier: 'search', version: 3 }), {
     code: 'INVALID_INPUT',
   })
-  await changeAiModel(db, 'u', { ...publish, version: 2 })
+  await changeAiModel(db, 'u', { ...publish, version: 3 })
   const { models } = await publishedModelCatalog(db)
   current = models[0]
   assert.equal(current.sha256, successor)
   assert.equal(current.name, edit.name)
   assert.equal(current.download_enabled, true)
   assert.equal(models.find((model) => model.sha256 === sha256).download_enabled, false)
-  assert.ok(!(await modelCatalog(db, 'q8')).models.some((model) => model.sha256 === successor))
+  assert.ok(!(await modelCatalog(db)).models.some((model) => model.sha256 === successor))
   const { rows } = await db.execute(
     "SELECT COUNT(*) AS total FROM audit_event WHERE event_type = 'ai_model.publish_release'",
   )
@@ -668,7 +815,6 @@ test('model inventory uses the latest diagnostics-only snapshot and deletion rem
     inventory: { sequence, aiEnabled, platform: 'macos-arm64', releases },
   })
   const essential = { model: 'essential', releaseSha256: aiModel.sha256 }
-  const { model: legacyEssential } = await modelAvailability(db, 'legacy')
   const balanced = { model: 'balanced', releaseSha256: aiBalancedModel.sha256 }
   const report = (event) =>
     updateAiReporting(db, 'u', 'a', {
@@ -679,12 +825,12 @@ test('model inventory uses the latest diagnostics-only snapshot and deletion rem
       partialAck: true,
       events: [event],
     })
-  const first = observed(1, [essential, { ...essential, releaseSha256: legacyEssential.sha256 }])
+  const first = observed(1, [essential, { ...essential, releaseSha256: essentialQ4.sha256 }])
   const newer = observed(2, [balanced])
   assert.deepEqual(await report(first), { accepted: [first.id] })
   assert.deepEqual(
     (await readAiReportUsage(db, 30)).releases.map(({ artifactId }) => artifactId).sort(),
-    [legacyEssential.id, aiModel.id],
+    [essentialQ4.id, aiModel.id],
   )
   assert.deepEqual(await report(newer), { accepted: [newer.id] })
   assert.deepEqual(await report(first), { accepted: [first.id] })

@@ -7,7 +7,7 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
 1. Set `BETTER_AUTH_URL=https://casepacket.legal` and use the CasePacket settings in [the example environment](../.env.example).
    Reuse the existing database, Better Auth secret, trial signing key and ID, vault recovery encryption key, Razorpay
    webhook secret, ZeptoMail credentials and Apps Script receiver. Point hosted billing integrations to the CasePacket routes.
-2. Stage the signed CasePacket release before deploying the OAuth retirement. From a signed-in browser, open
+2. Stage the signed CasePacket release and the stable download selector before deploying the OAuth retirement. From a signed-in browser, open
    **Download and install** with a verified customer account. Use `npm run desktop:verify-installers -- <stable-tag>`
    with the release read credential to confirm the exact four installers are reachable. Check the downloaded macOS
    Developer ID signatures and notarization, Windows Authenticode, and the Linux AppImage's detached release signature
@@ -17,7 +17,9 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
    [`0039_casepacket_only_desktop_client`](../drizzle/0039_casepacket_only_desktop_client.sql) registers
    `casepacket-desktop` with its single CasePacket callback. Migration
    [`0042_retire_matterdraft_desktop_client`](../drizzle/0042_retire_matterdraft_desktop_client.sql) disables the old
-   built-in client. The migrations preserve account records, consent, grant rows and audit history.
+   built-in client. Migration [`0043_remove_retired_desktop_callbacks`](../drizzle/0043_remove_retired_desktop_callbacks.sql)
+   removes the retired scheme from stored sign-in and sign-out callbacks. The migrations preserve account records,
+   consent, grant rows and audit history.
 4. Deploy the updated portal and verify the retired callback and refresh token are rejected. Verify browser sign-in,
    the manual installer, CasePacket sign-in and refresh, the original trial expiry, vault recovery and the protected
    updater. Test the early access receiver and a real email in the provider sandboxes.
@@ -27,6 +29,11 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
 `CASEPACKET_SITE_URL` defaults to `https://casepacket.legal` for public canonicals, structured data and discovery.
 `BETTER_AUTH_URL` is the trusted portal origin for browser requests, authentication and account email. Set the matching
 origin for each preview. Existing payment links keep the callback URLs they were issued with.
+
+Apply [`0044_qwen_q8_only`](../drizzle/0044_qwen_q8_only.sql) and deploy the model catalog API before distributing
+the Q8-only desktop. The migration moves Qwen download controls and tier-level reporting to the family IDs
+`qwen3.5-2b`, `qwen3.5-4b`, `qwen3.5-9b` and `qwen3.5-27b`. Historical reports retain the SHA-256 and artifact
+metadata of the release they used. Confirm the default and published catalogs deliver Q8_0 for all four tiers.
 
 The footer, public policies and their Markdown exports use `hello@casepacket.legal`. If a deployment sets
 `CASEPACKET_SUPPORT_EMAIL`, use the verified recipient for support, account security, billing and grievances.
@@ -113,9 +120,8 @@ Local verification on 26 November 2026: the production build, type check, 43 uni
 Migration `0039_casepacket_only_desktop_client` provisions the public native client `casepacket-desktop`, its
 authorization-code and refresh grants, its PKCE requirement and its audit record. The desktop app uses the same client ID.
 The super-admin overview reports the registration's status. A missing or disabled registration requires administration
-or deployment repair. Desktop users sign in again after switching clients. CasePacket stores new offline access under
-its OAuth client and portal origin. A previous local workspace can reopen with its cached signed trial grant and
-original vault credential. The desktop uses the existing installed storage identity for that workspace.
+or deployment repair. On macOS, sign in online with the same account after upgrading to reopen the existing vault.
+CasePacket stores offline access under `casepacket-desktop` and the configured portal origin.
 
 When the registered desktop app requests a fresh login, the dashboard sign-in form tells the user that signing in will open the desktop app. The form then completes the signed request and returns directly to the desktop callback. The regular consent page remains available for other OAuth requests.
 
@@ -131,7 +137,32 @@ For a focused regression run against an isolated local server, run
 Use the disposable-server setup below, with ZeptoMail credentials unset. The check creates synthetic customers, verifies
 sign-in and workspace claims without a registration call, exercises PKCE, rejection of unregistered callbacks and
 code replay, and verifies refresh rotation and disabled-client rejection. `npm test` also covers fresh installs and
-upgrades, including both historical redirect encodings and preservation of grants and disabled state.
+upgrades, including cleanup of both historical redirect encodings and preservation of grants and disabled state.
+
+#### Rehearse the manual cutover
+
+Build the last pre-rebrand Nuxt revision (`b387090`) and the candidate in separate disposable checkouts. Use the same
+loopback origin, file-backed database, test auth secret, and Ed25519 trial signing key for both. Run the earlier
+migrations and enable trials with that revision's environment names. While the earlier server is running, record the
+published client's sign-in and its signed grant using the candidate's test script.
+
+```sh
+node scripts/verify-published-desktop-cutover.mjs before http://127.0.0.1:3012 \
+  file:/private/tmp/disposable-cutover.db /private/tmp/disposable-profile.json /path/to/trial-public.pem
+```
+
+Stop the earlier server, run the candidate's `npm run db:migrate` twice on the same disposable database, and start the
+candidate with its `CASEPACKET_*` trial settings. To serve the mock stable release, set
+`CASEPACKET_PORTAL_CHECK_STABLE_INSTALLERS=1` and start it with `node --import ./scripts/mock-github-release.mjs
+.output/server/index.mjs`. Use the same fixture and public key.
+
+```sh
+node scripts/verify-published-desktop-cutover.mjs after http://127.0.0.1:3012 \
+  file:/private/tmp/disposable-cutover.db /private/tmp/disposable-profile.json /path/to/trial-public.pem v0.1.2
+```
+
+The mock exercises the download routes. Verify the reachable signed installer and perform the installed upgrade at the
+staged portal before retirement.
 
 ### Desktop trial activation
 

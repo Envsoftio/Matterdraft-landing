@@ -13,10 +13,7 @@ assert.match(database, /^file:\/private\/tmp\/.+\.db$/)
 assert.match(fixturePath, /^\/private\/tmp\/.+\.json$/)
 const publicKey = await readFile(keyPath, 'utf8')
 const db = createClient({ url: database })
-const previous = {
-  id: 'matterdraft-studio-desktop',
-  callback: 'legal.matterdraft.studio:/oauth/callback',
-}
+const previousClientId = 'matterdraft-studio-desktop'
 const current = { id: 'casepacket-desktop', callback: 'legal.casepacket.studio:/oauth/callback' }
 let cookie
 
@@ -163,13 +160,25 @@ try {
   assert.ok(cookie)
 
   if (!fixture) {
-    const { tokens, profile } = await mint(previous)
+    const {
+      rows: [registration],
+    } = await db.execute({
+      sql: 'SELECT redirect_uris FROM oauth_client WHERE client_id = ? AND disabled = 0',
+      args: [previousClientId],
+    })
+    assert.ok(registration, 'The baseline portal must have the published desktop client enabled')
+    const callbacks = JSON.parse(registration.redirect_uris)
+    assert.ok(Array.isArray(callbacks) && callbacks.length === 1)
+    const [previousCallback] = callbacks
+    assert.notEqual(previousCallback, current.callback)
+    const { tokens, profile } = await mint({ id: previousClientId, callback: previousCallback })
     assert.equal(profile.sub, subject)
     const workspace = profile.matterdraft_accounts[0]
     const grant = await trial(tokens.access_token, workspace.id, 2)
     await writeFile(
       fixturePath,
       JSON.stringify({
+        previousCallback,
         refresh: tokens.refresh_token,
         password,
         grant: grant.grant,
@@ -188,9 +197,16 @@ try {
       'Published client callback, workspace claims and signed v2 trial verified before retirement.',
     )
   } else {
+    const previous = { id: previousClientId, callback: fixture.previousCallback }
     const authorize = await request(`/api/auth/oauth2/authorize?${authorization(previous)}`)
     const rejected = new URL((await authorize.json()).url, origin)
     assert.equal(rejected.searchParams.get('error'), 'client_disabled')
+    const invalidRedirect = await request(
+      `/api/auth/oauth2/authorize?${authorization({ ...current, callback: previous.callback })}`,
+    )
+    const redirectError = new URL((await invalidRedirect.json()).url, origin)
+    assert.equal(redirectError.origin, origin)
+    assert.equal(redirectError.searchParams.get('error'), 'invalid_redirect')
     const refresh = await request('/api/auth/oauth2/token', {
       form: { grant_type: 'refresh_token', client_id: previous.id, refresh_token: fixture.refresh },
     })

@@ -11,11 +11,27 @@ const clientId = 'casepacket-desktop'
 const retiredClientId = 'matterdraft-studio-desktop'
 const redirectUri = 'legal.casepacket.studio:/oauth/callback'
 const migration = readFileSync('drizzle/0015_builtin_desktop_client.sql', 'utf8')
+const restoreMigration = {
+  idx: 41,
+  version: '6',
+  when: 1796148600000,
+  tag: '0041_restore_published_desktop_client',
+  breakpoints: true,
+}
 
 test('fresh portals provision a public native client and do not re-enable it on later migrations', async (t) => {
   const db = createClient({ url: 'file::memory:' })
   t.after(() => db.close())
   await migrate(drizzle(db), { migrationsFolder: './drizzle' })
+  assert.deepEqual(
+    (
+      await db.execute({
+        sql: 'SELECT hash FROM __drizzle_migrations WHERE created_at = ?',
+        args: [restoreMigration.when],
+      })
+    ).rows,
+    [],
+  )
   const { rows } = await db.execute({
     sql: 'SELECT * FROM oauth_client WHERE client_id = ?',
     args: [clientId],
@@ -71,7 +87,7 @@ test('fresh portals provision a public native client and do not re-enable it on 
   assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
 })
 
-test('the desktop client retirement also applies after the restoration migration', async (t) => {
+test('the callback cleanup works when the superseded restoration was already applied', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'casepacket-client-retirement-'))
   const db = createClient({ url: `file:${join(root, 'portal.db')}` })
   t.after(() => {
@@ -80,24 +96,42 @@ test('the desktop client retirement also applies after the restoration migration
   })
   const before = join(root, 'before')
   cpSync('drizzle', before, { recursive: true })
+  cpSync(
+    `drizzle/superseded/${restoreMigration.tag}.sql`,
+    join(before, `${restoreMigration.tag}.sql`),
+  )
+  const journalPath = join(before, 'meta', '_journal.json')
   const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'))
-  journal.entries = journal.entries.filter(({ idx }) => idx <= 41)
-  writeFileSync(join(before, 'meta', '_journal.json'), JSON.stringify(journal))
-  await migrate(drizzle(db), { migrationsFolder: before })
+  const apply = (entries) => {
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries }))
+    return migrate(drizzle(db), { migrationsFolder: before })
+  }
+  await apply(journal.entries.filter(({ idx }) => idx <= 15))
 
-  const fetchClient = async () =>
+  const fetchClient = async (id) =>
     (
       await db.execute({
         sql: 'SELECT disabled, redirect_uris FROM oauth_client WHERE client_id = ?',
-        args: [retiredClientId],
+        args: [id],
       })
     ).rows[0]
-  assert.deepEqual(await fetchClient(), {
-    disabled: 0,
-    redirect_uris: '["legal.matterdraft.studio:/oauth/callback"]',
+  const historicalClient = await fetchClient(retiredClientId)
+  assert.equal(historicalClient.disabled, 0)
+  assert.notDeepEqual(JSON.parse(historicalClient.redirect_uris), [redirectUri])
+  await apply([...journal.entries.filter(({ idx }) => idx <= 40), restoreMigration])
+  assert.deepEqual(await fetchClient(retiredClientId), historicalClient)
+
+  await apply(journal.entries.filter(({ idx }) => idx <= 42))
+  await db.execute({
+    sql: 'UPDATE oauth_client SET redirect_uris = ? WHERE client_id = ?',
+    args: [historicalClient.redirect_uris, clientId],
   })
   await migrate(drizzle(db), { migrationsFolder: './drizzle' })
-  assert.deepEqual(await fetchClient(), { disabled: 1, redirect_uris: '[]' })
+  assert.deepEqual(await fetchClient(retiredClientId), { disabled: 1, redirect_uris: '[]' })
+  assert.deepEqual(await fetchClient(clientId), {
+    disabled: 0,
+    redirect_uris: JSON.stringify([redirectUri]),
+  })
 })
 
 test('upgrading preserves earlier desktop registrations and fails on a conflicting built-in ID', async (t) => {
@@ -150,16 +184,30 @@ test('cutover from an applied bridge preserves grants, disabled state and unrela
   const previousRedirectUris = seedClient.redirect_uris
   const [previousRedirectUri] = JSON.parse(previousRedirectUris)
   assert.notEqual(previousRedirectUri, redirectUri)
-  const customRedirectUri = new URL('/custom', previousRedirectUri).href
+  const oldCustomRedirect = new URL('/custom', previousRedirectUri).href
+  const oldScheme = new URL(previousRedirectUri).protocol
+  const oldLogoutRedirect = new URL('/sign-out', previousRedirectUri).href.replace(
+    oldScheme,
+    oldScheme.toUpperCase(),
+  )
+  const otherRedirects = [
+    `https://example.test/login?previous=${encodeURIComponent(previousRedirectUri)}`,
+    'org.example.desktop:/oauth/callback',
+  ]
+  const otherLogoutRedirect = 'https://example.test/signed-out'
   await db.execute({
-    sql: `INSERT INTO oauth_client (id, client_id, name, redirect_uris, application_type, token_endpoint_auth_method)
-      VALUES ('earlier', 'earlier', 'MatterDraft Studio Desktop', ?, 'native', 'none'),
-        ('unaudited', 'unaudited', 'MatterDraft Studio Desktop', ?, 'native', 'none'),
-        ('other', 'other', 'CasePacket Desktop', ?, 'native', 'none')`,
+    sql: `INSERT INTO oauth_client (id, client_id, name, redirect_uris, post_logout_redirect_uris,
+        application_type, token_endpoint_auth_method)
+      VALUES ('earlier', 'earlier', 'MatterDraft Studio Desktop', ?, NULL, 'native', 'none'),
+        ('unaudited', 'unaudited', 'MatterDraft Studio Desktop', ?, NULL, 'native', 'none'),
+        ('other', 'other', 'CasePacket Desktop', ?, ?, 'native', 'none'),
+        ('unrelated', 'unrelated', 'Other Application', ?, NULL, 'native', 'none')`,
     args: [
       JSON.stringify(previousRedirectUris),
       previousRedirectUris,
-      JSON.stringify([customRedirectUri]),
+      JSON.stringify([otherRedirects[0], oldCustomRedirect, otherRedirects[1]]),
+      JSON.stringify(JSON.stringify([oldLogoutRedirect, otherLogoutRedirect])),
+      JSON.stringify(otherRedirects),
     ],
   })
   await db.executeMultiple(`
@@ -236,6 +284,19 @@ test('cutover from an applied bridge preserves grants, disabled state and unrela
     if ([retiredClientId, 'earlier'].includes(row.client_id)) {
       assert.equal(actualRow.disabled, 1)
       assert.equal(actualRow.redirect_uris, '[]')
+    } else if (row.client_id === 'unaudited') {
+      assert.deepEqual(actualRow, {
+        ...row,
+        redirect_uris: '[]',
+        updated_at: actualRow.updated_at,
+      })
+    } else if (row.client_id === 'other') {
+      assert.deepEqual(actualRow, {
+        ...row,
+        redirect_uris: JSON.stringify(otherRedirects),
+        post_logout_redirect_uris: JSON.stringify([otherLogoutRedirect]),
+        updated_at: actualRow.updated_at,
+      })
     } else {
       assert.deepEqual(actualRow, row)
     }

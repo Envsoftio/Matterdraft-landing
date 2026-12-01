@@ -17,9 +17,9 @@ export default applicationRoute('/api/desktop/ai-model', async (event) => {
   )
     applicationFailure(403)
   const query = getQuery(event)
-  const format = query.quantization === 'q8' ? 'q8' : 'legacy'
-  if (query.models === '1') return modelCatalog(client, format)
-  const { enabled, model } = await modelAvailability(client, format)
+  if (query.models === '1')
+    return modelCatalog(client, { legacySearch: query.quantization !== 'q8' })
+  const { enabled, model } = await modelAvailability(client)
   return {
     enabled,
     model: { id: model.id, revision: model.revision, bytes: model.bytes, sha256: model.sha256 },

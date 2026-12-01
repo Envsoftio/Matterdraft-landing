@@ -10,5 +10,5 @@ export default applicationRoute('/api/ai/model-catalog', async (event) => {
     // Older desktop builds reject additional catalog fields.
     return publishedModelCatalog(client, query.model_ids === '1')
   }
-  return modelCatalog(client, query.quantization === 'q8' ? 'q8' : 'legacy')
+  return modelCatalog(client, { legacySearch: query.quantization !== 'q8' })
 })

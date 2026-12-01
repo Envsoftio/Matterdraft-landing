@@ -14,6 +14,7 @@ import {
   aiSearchModel,
   artifactModelId,
   builtInAiModels,
+  canonicalModelRegistryId,
   modelRegistryIds as modelsByTier,
 } from './ai-models.ts'
 
@@ -950,12 +951,12 @@ export function aiReportingFilters(query: Record<string, unknown>) {
     if (typeof value !== 'string' || !allowed(value)) applicationFailure(422)
     return value
   }
+  const model =
+    typeof query.model === 'string' ? canonicalModelRegistryId(query.model) : query.model
   return {
     accountId: select(query.account, (value) => /^[A-Za-z0-9_-]{1,72}$/.test(value)),
     feature: select(query.feature, (value) => features.has(value) || reviewFeatures.has(value)),
-    model: select(query.model, (value) =>
-      Object.values(modelsByTier).some((model) => model === value),
-    ),
+    model: select(model, (value) => Object.values(modelsByTier).some((id) => id === value)),
     release: select(query.release, (value) => digest.test(value)),
     platform: select(query.platform, (value) => platforms.has(value)),
     state: select(query.state, (value) => ['enabled', 'disabled', 'never'].includes(value)),

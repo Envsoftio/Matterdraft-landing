@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID, verify } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createClient } from '@libsql/client'
 import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
+import { modelRegistryIds } from '../server/utils/ai-models.ts'
 
 const origin = process.env.CASEPACKET_PORTAL_CHECK_URL || 'http://127.0.0.1:3012'
 const database = process.env.CASEPACKET_PORTAL_CHECK_DATABASE || ''
@@ -13,7 +14,7 @@ const db = createClient({ url: database })
 const clientId = 'casepacket-desktop'
 const redirectUri = 'legal.casepacket.studio:/oauth/callback'
 const retiredClientId = 'matterdraft-studio-desktop'
-const retiredRedirectUri = 'legal.matterdraft.studio:/oauth/callback'
+const unregisteredRedirectUri = 'org.example.desktop:/oauth/callback'
 const email = `desktop-${randomUUID()}@example.test`
 const password = `Disposable-${randomUUID()}!`
 let cookie = ''
@@ -290,15 +291,15 @@ try {
   assert.equal(wrongVerifier.status, 400)
   const missingVerifier = await exchange(await codeFor(), { code_verifier: '' })
   assert.equal(missingVerifier.status, 400)
-  const wrongRedirect = await exchange(await codeFor(), { redirect_uri: retiredRedirectUri })
+  const wrongRedirect = await exchange(await codeFor(), { redirect_uri: unregisteredRedirectUri })
   assert.equal(wrongRedirect.status, 400)
   const unknownClient = await exchange(await codeFor(), { client_id: 'unregistered-client' })
   assert.ok([400, 401].includes(unknownClient.status))
   for (const overrides of [
     { code_challenge: '', code_challenge_method: '' },
     { code_challenge_method: 'plain' },
-    { redirect_uri: retiredRedirectUri },
-    { client_id: retiredClientId, redirect_uri: retiredRedirectUri },
+    { redirect_uri: unregisteredRedirectUri },
+    { client_id: retiredClientId },
     { redirect_uri: 'legal.casepacket.studio:/other' },
     { redirect_uri: 'https://example.test/stolen' },
   ]) {
@@ -466,8 +467,8 @@ try {
               args: [id, account, user.id, now],
             },
             ...Array.from({ length: 2 }, () => ({
-              sql: "INSERT INTO ai_reporting_event (installation_id,id,model_id,kind,hour,received_at) VALUES (?, ?, 'qwen3.5-2b-q4-k-m', 'download_integrity', ?, ?)",
-              args: [id, randomUUID(), closedHour, closedHour * hourMs],
+              sql: "INSERT INTO ai_reporting_event (installation_id,id,model_id,kind,hour,received_at) VALUES (?, ?, ?, 'download_integrity', ?, ?)",
+              args: [id, randomUUID(), modelRegistryIds.essential, closedHour, closedHour * hourMs],
             })),
           ],
           'write',
@@ -507,7 +508,9 @@ try {
     assert.equal((await offer('')).status, 401)
     const initial = await offer()
     assert.equal(initial.status, 200, await initial.clone().text())
-    assert.equal((await initial.json()).enabled, false)
+    const initialOffer = await initial.json()
+    assert.equal(initialOffer.enabled, false)
+    assert.equal(initialOffer.model.id, 'qwen3.5-2b-q8-0')
     assert.equal((await call(endpoint, { session: false })).status, 401)
     assert.equal((await call(endpoint)).status, 403)
     assert.equal((await setEnabled(true)).status, 403)
@@ -566,6 +569,14 @@ try {
       const publicOffer = await call('/api/ai/model-catalog', { session: false })
       assert.equal(publicOffer.status, 200)
       assert.deepEqual(await publicOffer.json(), offerBody)
+      for (const query of ['', '?quantization=q8', '?catalog=published&model_ids=1']) {
+        const response = await call(`/api/ai/model-catalog${query}`, { session: false })
+        assert.equal(response.status, 200)
+        const { models } = await response.json()
+        const qwen = models.filter(({ tier }) => tier !== 'search')
+        assert.equal(qwen.length, 4)
+        assert.ok(qwen.every(({ url }) => /-Q8_0\.gguf$/.test(url)))
+      }
       assert.equal((await setEnabled(true)).status, 200)
       assert.equal((await (await setEnabled(false)).json()).enabled, false)
       assert.equal((await (await offer()).json()).enabled, false)

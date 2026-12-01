@@ -3,6 +3,7 @@ import type { Client, Row } from '@libsql/client'
 import {
   artifactModelId,
   builtInAiModels,
+  canonicalModelRegistryId,
   modelRegistryIds,
   type BuiltInModelTier,
 } from './ai-models.ts'
@@ -64,7 +65,10 @@ function releaseArtifact(record: Row): ModelArtifact {
 
 const desktopReleases = `SELECT *, row_number() OVER (
   PARTITION BY model_id ORDER BY desktop_published_at DESC, rowid DESC
-) AS release_rank FROM ai_model_release WHERE desktop_tier IS NOT NULL`
+) AS release_rank FROM ai_model_release
+  WHERE desktop_published_at IS NOT NULL
+    AND (desktop_tier = 'search' OR (desktop_tier IS NOT NULL
+      AND replace(lower(source_url), '_', '-') GLOB '*[-.]q8-0.gguf'))`
 
 export async function publishedModelCatalog(db: Client, includeModelIds = false) {
   const { rows } = await db.execute(`WITH releases AS (${desktopReleases})
@@ -199,7 +203,12 @@ function desktopTier(value: unknown): value is BuiltInModelTier {
   return typeof value === 'string' && Object.hasOwn(maximumModelBytes, value)
 }
 
+function validateTierArtifact(artifact: ModelArtifact, tier: BuiltInModelTier) {
+  if (tier !== 'search' && !/[-.]q8-0$/.test(artifactModelId(artifact.url))) applicationFailure(422)
+}
+
 function validatePublication(artifact: ModelArtifact, tier: BuiltInModelTier) {
+  validateTierArtifact(artifact, tier)
   const url = new URL(artifact.url)
   if (
     url.origin !== 'https://huggingface.co' ||
@@ -213,7 +222,7 @@ function validatePublication(artifact: ModelArtifact, tier: BuiltInModelTier) {
 }
 
 export async function changeAiModel(db: Client, actor: string, input: Record<string, unknown>) {
-  const id = field(input.id, 80)
+  const id = canonicalModelRegistryId(field(input.id, 80))
   if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(id)) applicationFailure(422)
   const builtInEntry = builtInAiModels.find(({ tier }) => modelRegistryIds[tier] === id)
   const builtIn = builtInEntry?.model
@@ -302,7 +311,10 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
       const name = field(input.name, 80)
       const mode = field(input.mode, 40)
       let artifact = existing?.artifact_url ? storedArtifact(existing) : null
-      if (!builtIn || Object.hasOwn(input, 'artifact')) artifact = artifactFields(input.artifact)
+      if (!builtIn || Object.hasOwn(input, 'artifact')) {
+        artifact = artifactFields(input.artifact)
+        if (builtInEntry) validateTierArtifact(artifact, builtInEntry.tier)
+      }
       await tx.execute({
         sql: `INSERT INTO ai_model (id, name, mode, artifact_url, artifact_revision, artifact_bytes,
           artifact_sha256, artifact_license, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
