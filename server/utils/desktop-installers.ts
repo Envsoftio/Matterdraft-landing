@@ -43,6 +43,7 @@ const installerPackages = {
     requirements: '64-bit Linux with AppImage support',
   },
 } as const satisfies Record<DesktopDownloadPlatform, { label: string; requirements: string }>
+export const requiredInstallerPlatforms = ['macos-arm64', 'windows-x64'] as const
 
 let cached: { expires: number; installers: Installer[] } | undefined
 
@@ -70,7 +71,12 @@ function completeInstallers(release: GithubRelease): Installer[] | undefined {
       asset,
     }
   })
-  if (installers.every((entry) => entry !== null)) return installers
+  if (
+    requiredInstallerPlatforms.every((platform) =>
+      installers.some((entry) => entry?.platform === platform),
+    )
+  )
+    return installers.filter((installer) => installer !== null)
 }
 
 export async function getDesktopInstallers(): Promise<Installer[]> {

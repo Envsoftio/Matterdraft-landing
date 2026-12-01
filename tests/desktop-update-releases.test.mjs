@@ -16,7 +16,7 @@ const packages = {
   'linux-x86_64': 'Linux-x64.AppImage',
 }
 
-function release(tag, brand = 'CasePacket') {
+function release(tag, brand = 'CasePacket', platforms = Object.keys(packages)) {
   const version = tag.slice(1).split('-')[0]
   return {
     tag_name: tag,
@@ -24,10 +24,10 @@ function release(tag, brand = 'CasePacket') {
     prerelease: false,
     assets: [
       { id: 1, size: 50, name: 'latest.json' },
-      ...Object.values(packages).map((suffix, i) => ({
+      ...platforms.map((platform, i) => ({
         id: i + 2,
         size: 50,
-        name: `${brand}-${version}-${suffix}`,
+        name: `${brand}-${version}-${packages[platform]}`,
       })),
     ],
   }
@@ -36,17 +36,17 @@ function release(tag, brand = 'CasePacket') {
 test('private manifest keeps exact release signatures and delivers through authenticated portal routes', async (t) => {
   process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
   t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
-  for (const [channel, tag, brand] of [
-    ['stable', 'v1.2.3', 'CasePacket'],
-    ['unsigned', 'v1.2.3-unsigned.55', 'CasePacket'],
+  for (const [channel, tag, platforms] of [
+    ['stable', 'v1.2.3', Object.keys(packages)],
+    ['unsigned', 'v1.2.3-unsigned.55', ['darwin-aarch64', 'windows-x86_64']],
   ]) {
     await t.test(channel, async (t) => {
-      const githubRelease = release(tag, brand)
+      const githubRelease = release(tag, 'CasePacket', platforms)
       const version = tag.slice(1)
       const manifest = {
         version,
         platforms: Object.fromEntries(
-          Object.keys(packages).map((platform) => [
+          platforms.map((platform) => [
             platform,
             { url: 'https://github.com/private', signature: `signature-${platform}` },
           ]),
@@ -75,7 +75,8 @@ test('private manifest keeps exact release signatures and delivers through authe
       })
       const result = await getDesktopUpdateManifest(channel, portal)
       assert.equal(result.version, version)
-      for (const platform of Object.keys(packages)) {
+      assert.deepEqual(Object.keys(result.platforms), platforms)
+      for (const platform of platforms) {
         assert.deepEqual(result.platforms[platform], {
           signature: `signature-${platform}`,
           url: `${portal}/api/desktop/updates/${channel}/${tag}/${platform}`,
@@ -86,10 +87,25 @@ test('private manifest keeps exact release signatures and delivers through authe
         channel === 'unsigned',
       )
       const asset = await getDesktopUpdateAsset(channel, tag, 'darwin-aarch64')
-      assert.equal(asset.name, `${brand}-1.2.3-${packages['darwin-aarch64']}`)
+      assert.equal(asset.name, `CasePacket-1.2.3-${packages['darwin-aarch64']}`)
       const download = await openReleaseAsset(asset)
       assert.equal(await download.response.text(), 'installer bytes')
       await assert.rejects(getDesktopUpdateAsset(channel, '../main', 'darwin-aarch64'))
+      if (channel === 'unsigned') {
+        await assert.rejects(getDesktopUpdateAsset(channel, tag, 'darwin-x86_64'), {
+          code: 'NOT_FOUND',
+        })
+        manifest.platforms['darwin-x86_64'] = { signature: 'signature-without-package' }
+        await assert.rejects(getDesktopUpdateManifest(channel, portal), {
+          code: 'DEPENDENCY_UNAVAILABLE',
+        })
+        delete manifest.platforms['darwin-x86_64']
+        delete manifest.platforms['windows-x86_64']
+        githubRelease.assets.pop()
+        await assert.rejects(getDesktopUpdateManifest(channel, portal), {
+          code: 'DEPENDENCY_UNAVAILABLE',
+        })
+      }
     })
   }
 })

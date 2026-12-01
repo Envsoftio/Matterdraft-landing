@@ -9,9 +9,10 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
    webhook secret, ZeptoMail credentials and Apps Script receiver. Point hosted billing integrations to the CasePacket routes.
 2. Stage the signed CasePacket release and the stable download selector before deploying the OAuth retirement. From a signed-in browser, open
    **Download and install** with a verified customer account. Use `npm run desktop:verify-installers -- <stable-tag>`
-   with the release read credential to confirm the exact four installers are reachable. Check the downloaded macOS
-   Developer ID signatures and notarization, Windows Authenticode, and the Linux AppImage's detached release signature
-   with the established stable key. Confirm an upgrade from the published release under a disposable OS profile.
+   with the release read credential to confirm the Apple Silicon and Windows x64 installers are reachable, along with
+   any Intel Mac or Linux packages the release includes. Check the downloaded macOS Developer ID signatures and
+   notarization and Windows Authenticode. If the release includes a Linux AppImage, verify its detached signature with
+   the established stable key. Confirm an upgrade from the published release under a disposable OS profile.
    Hold the retirement deployment until the signed installer is reachable and the signature and installed upgrade pass.
 3. Back up the intended database and run `npm run db:migrate`. Migration
    [`0039_casepacket_only_desktop_client`](../drizzle/0039_casepacket_only_desktop_client.sql) registers

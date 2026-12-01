@@ -36,12 +36,13 @@ test('Desktop downloads prefer complete stable installers and omit legacy packag
   const legacy = release(7, true, 'MatterDraft-Studio')
   const current = release(8, false)
   const incomplete = release(9, false)
-  incomplete.assets.pop()
+  incomplete.assets.splice(2, 1)
   const draft = { ...release(10, false), draft: true }
   const olderStable = stableRelease(11, '0.1.9')
   const stable = stableRelease(12, '0.1.10')
+  stable.assets = stable.assets.filter(({ name }) => /macOS-arm64|Windows-x64/.test(name))
   const incompleteStable = stableRelease(13, '0.1.11')
-  incompleteStable.assets.pop()
+  incompleteStable.assets.splice(2, 1)
   const prerelease = { ...stableRelease(14, '0.1.12'), prerelease: true }
   const fixtures = [
     [
@@ -146,6 +147,10 @@ test('installer preflight requires the tested CasePacket release and reachable i
   assert.deepEqual(
     probes,
     published.assets.map((asset) => String(asset.id)),
+  )
+  await verifyInstallerAvailability(
+    tag,
+    installers.filter(({ platform }) => platform === 'macos-arm64' || platform === 'windows-x64'),
   )
   directSize = null
   await verifyInstallerAvailability(tag, installers)

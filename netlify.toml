@@ -4,6 +4,8 @@
 
 [build.environment]
   NITRO_PRESET = "netlify"
+  # The portal origin and native OAuth callback are public URLs.
+  SECRETS_SCAN_OMIT_KEYS = "BETTER_AUTH_URL,CASEPACKET_DESKTOP_REDIRECT_URI"
 
 [context.production.environment]
   CASEPACKET_SITE_URL = "https://casepacket.legal"

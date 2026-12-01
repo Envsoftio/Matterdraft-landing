@@ -21,6 +21,7 @@ export function isDesktopUpdateChannel(channel: unknown): channel is 'stable' | 
 }
 type UpdateChannel = 'stable' | 'unsigned'
 type UpdatePlatform = keyof typeof updatePackages
+const requiredPlatforms = new Set<UpdatePlatform>(['darwin-aarch64', 'windows-x86_64'])
 
 export function isDesktopUpdatePlatform(platform: unknown): platform is UpdatePlatform {
   return typeof platform === 'string' && Object.hasOwn(updatePackages, platform)
@@ -94,12 +95,14 @@ export async function getDesktopUpdateManifest(channel: UpdateChannel, portalOri
   const version = release.tag_name.slice(1)
   if (payload?.version !== version) applicationFailure(503)
   const platforms = Object.fromEntries(
-    (Object.keys(updatePackages) as UpdatePlatform[]).map((platform) => {
-      const signature = payload.platforms?.[platform]?.signature
-      if (typeof signature !== 'string' || !signature.trim() || !updateAsset(release, platform))
-        applicationFailure(503)
+    (Object.keys(updatePackages) as UpdatePlatform[]).flatMap((platform) => {
+      const entry = payload.platforms?.[platform]
+      const asset = updateAsset(release, platform)
+      if (entry === undefined && !asset && !requiredPlatforms.has(platform)) return []
+      const signature = entry?.signature
+      if (typeof signature !== 'string' || !signature.trim() || !asset) applicationFailure(503)
       const path = `/api/desktop/updates/${channel}/${release.tag_name}/${platform}`
-      return [platform, { signature, url: new URL(path, portalOrigin).href }]
+      return [[platform, { signature, url: new URL(path, portalOrigin).href }]]
     }),
   )
   return {

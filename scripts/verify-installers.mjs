@@ -2,8 +2,11 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { casePacketEnv } from '../lib/casepacket-env.mjs'
-import { desktopDownloadPlatforms } from '../lib/desktop-download-platforms.ts'
-import { getDesktopInstallers } from '../server/utils/desktop-installers.ts'
+import { isDesktopDownloadPlatform } from '../lib/desktop-download-platforms.ts'
+import {
+  getDesktopInstallers,
+  requiredInstallerPlatforms,
+} from '../server/utils/desktop-installers.ts'
 import {
   openReleaseAsset,
   stableReleaseTag,
@@ -14,20 +17,21 @@ export async function verifyInstallerAvailability(tag, installers) {
   const unsigned = unsignedReleaseTag.test(tag)
   if (!unsigned && !stableReleaseTag.test(tag))
     throw new Error('Provide the tested CasePacket release tag.')
-  const platforms = Object.keys(desktopDownloadPlatforms)
+  const platforms = new Set(installers.map((installer) => installer.platform))
   if (
-    installers.length !== platforms.length ||
-    platforms.some(
-      (platform) => !installers.some((installer) => installer.platform === platform),
-    ) ||
+    platforms.size !== installers.length ||
+    requiredInstallerPlatforms.some((platform) => !platforms.has(platform)) ||
     installers.some(
       (installer) =>
+        !isDesktopDownloadPlatform(installer.platform) ||
         installer.releaseTag !== tag ||
         installer.unsigned !== unsigned ||
         !installer.asset.name.startsWith('CasePacket-'),
     )
   ) {
-    throw new Error('The portal must select the tested CasePacket release for all four installers.')
+    throw new Error(
+      'The portal must select the tested CasePacket release for the required installers.',
+    )
   }
 
   for (const { platform, asset } of installers) {
@@ -86,7 +90,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     })
     await verifyInstallerAvailability(tag, installers)
     console.log(
-      `The configured release repository supplies all four CasePacket installers for ${tag}.`,
+      `The configured release repository supplies ${installers.length} CasePacket installers for ${tag}.`,
     )
   } catch (error) {
     console.error(`Installer availability check failed. ${error.message}`)
