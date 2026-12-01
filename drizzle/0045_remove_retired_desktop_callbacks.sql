@@ -23,7 +23,6 @@ callbacks AS (
   END) AS entry
 ),
 updated_lists AS (
-  -- Sort in the subquery for compatibility with Turso's SQL parser.
   SELECT removed.id, removed.purpose, (
     SELECT json_group_array(uri)
     FROM (
