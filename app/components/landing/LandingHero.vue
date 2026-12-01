@@ -13,7 +13,6 @@ import {
 } from 'reka-ui'
 import {
   ArrowDown,
-  ArrowUpRight,
   BadgeCheck,
   Check,
   Crop,
@@ -33,7 +32,6 @@ import {
 } from '@lucide/vue'
 import { matterName, matterReference, numberedDocuments } from '~/data/example-matter'
 import { vAnimateChange } from '~/utils/landing/animate-change'
-import site from '~~/content/site.json'
 const selected = ref('Agreement')
 const steps = [
   ['Import', '#matter-workspace'],
@@ -93,10 +91,9 @@ function finishGesture(event: PointerEvent) {
       <p class="hero-eyebrow">Desktop document preparation for advocates and chambers</p>
       <h1 id="hero-title">From case papers to an indexed court bundle</h1>
       <p class="hero-description">
-        Bring your PDFs and scans into one matter, edit working copies and choose which papers go in
-        the bundle. Add a late annexure or change the order, then rebuild to update the page
-        numbers, linked index and bookmarks together. Review the result and export one PDF or
-        separate volumes.
+        Organise your PDFs and scans into a paginated bundle with a linked index and bookmarks. On
+        supported devices, use <a href="#ai-review" class="underline">local AI</a> to find key facts
+        and check suggested chronology events against the original pages.
       </p>
       <div class="hero-actions">
         <a href="#early-access" class="action primary">
@@ -120,17 +117,6 @@ function finishGesture(event: PointerEvent) {
       <p class="hero-offer">
         <BadgeCheck :size="16" aria-hidden="true" />
         <span>Early access signups get <strong>one month free after launch.</strong></span>
-      </p>
-      <p class="hero-survey">
-        <a
-          class="survey-link text-action"
-          :href="site.advocateSurveyUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Advocate survey on Google Forms
-          <ArrowUpRight :size="14" aria-hidden="true" />
-        </a>
       </p>
     </div>
     <figure

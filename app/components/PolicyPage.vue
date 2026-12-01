@@ -4,16 +4,14 @@ import site from '~~/content/site.json'
 
 const props = defineProps<{ title: string; description: string; slug: string; html: string }>()
 
-// Find the markdown path from site config
-const legalDoc = site.legalDocuments.find((d) => d.slug === props.slug)
-const markdownPath = legalDoc?.markdownPath || '/' + props.slug + '.md'
+const legalDoc = site.legalDocuments.find(({ slug }) => slug === props.slug)!
 
 useSiteSeo({
-  title: `${props.title} | CasePacket`,
+  title: `${props.title} | ${site.name}`,
   description: props.description,
-  path: '/' + props.slug,
-  markdownPath: markdownPath,
-  legalSlug: props.slug,
+  path: legalDoc.path,
+  markdownPath: legalDoc.markdownPath,
+  breadcrumbName: props.title,
 })
 </script>
 

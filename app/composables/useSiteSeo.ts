@@ -6,7 +6,7 @@ export interface PageSeo {
   description: string
   path: string
   markdownPath?: string
-  legalSlug?: string
+  breadcrumbName?: string
 }
 
 /** Public documents derive canonical and social URLs from the configured origin. */
@@ -53,30 +53,22 @@ export function useSiteSeo(page: PageSeo): void {
     link: [{ key: 'canonical', rel: 'canonical', href: canonical }, ...markdownAlternate],
   })
 
-  // Inject breadcrumb structured data for policy pages
-  if (page.legalSlug) {
-    const breadcrumbId = `${canonical}#breadcrumb`
+  if (page.breadcrumbName) {
     const breadcrumbSchema = {
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
-      '@id': breadcrumbId,
+      '@id': `${canonical}#breadcrumb`,
       itemListElement: [
         {
           '@type': 'ListItem',
           position: 1,
           name: 'Home',
-          item: config.siteUrl,
+          item: new URL('/', config.siteUrl).href,
         },
         {
           '@type': 'ListItem',
           position: 2,
-          name: 'Policies',
-          item: new URL('/privacy', config.siteUrl).href,
-        },
-        {
-          '@type': 'ListItem',
-          position: 3,
-          name: page.title.replace(` | ${site.name}`, ''),
+          name: page.breadcrumbName,
           item: canonical,
         },
       ],
@@ -84,7 +76,7 @@ export function useSiteSeo(page: PageSeo): void {
     useHead({
       script: [
         {
-          key: 'breadcrumb-' + page.legalSlug,
+          key: 'policy-breadcrumb',
           type: 'application/ld+json',
           textContent: JSON.stringify(breadcrumbSchema).replace(/</g, '\\u003c'),
         },

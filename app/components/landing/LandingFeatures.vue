@@ -5,6 +5,7 @@
   <LandingMatterWorkspace />
   <LandingPdfTools />
   <LandingOcr />
+  <LandingAiReview />
   <LandingAdvancedTools />
   <LandingDocumentGeneration />
   <LandingCollation />
@@ -20,6 +21,7 @@ import LandingOverview from './LandingOverview.vue'
 import LandingWorkflow from './LandingWorkflow.vue'
 import LandingMatterWorkspace from './LandingMatterWorkspace.vue'
 import LandingPdfTools from './LandingPdfTools.vue'
+import LandingAiReview from './LandingAiReview.vue'
 import LandingOcr from './LandingOcr.vue'
 import LandingAdvancedTools from './LandingAdvancedTools.vue'
 import LandingDocumentGeneration from './LandingDocumentGeneration.vue'

@@ -30,4 +30,4 @@ If a refund is due, we will confirm the amount and process it within the applica
 
 The grievance officer is **Neha Sharma (CEO)**. Contact her at [hello@casepacket.legal](mailto:hello@casepacket.legal). Where India's e-commerce rules apply, we acknowledge covered complaints within 48 hours and resolve them within one month.
 
-This policy forms part of the [Terms and Conditions](/terms). The policy and binding commitments applicable to your order govern your purchase, subject to mandatory law.
+This policy forms part of the [Terms and Conditions](/terms/). The policy and binding commitments applicable to your order govern your purchase, subject to mandatory law.

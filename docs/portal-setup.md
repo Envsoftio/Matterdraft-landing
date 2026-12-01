@@ -24,8 +24,9 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
 4. Deploy the updated portal and verify the retired callback and refresh token are rejected. Verify browser sign-in,
    the manual installer, CasePacket sign-in and refresh, the original trial expiry, vault recovery and the protected
    updater. Test the early access receiver and a real email in the provider sandboxes.
-5. Users of earlier desktop builds download the staged installer from CasePacket, install under the same OS account,
-   and sign in with their existing account. Preserve the previous application data when removing the old app.
+5. Users of earlier desktop builds download the staged installer from CasePacket and install it under the same OS
+   account. They must sign in online with their existing CasePacket account before opening the original vault.
+   Preserve the previous application data when removing the old app.
 
 `CASEPACKET_SITE_URL` defaults to `https://casepacket.legal` for public canonicals, structured data and discovery.
 `BETTER_AUTH_URL` is the trusted portal origin for browser requests, authentication and account email. Set the matching
@@ -162,8 +163,10 @@ node scripts/verify-published-desktop-cutover.mjs after http://127.0.0.1:3012 \
   file:/private/tmp/disposable-cutover.db /private/tmp/disposable-profile.json /path/to/trial-public.pem v0.1.2
 ```
 
-The mock exercises the download routes. Verify the reachable signed installer and perform the installed upgrade at the
-staged portal before retirement.
+The mock exercises the download routes. To test native first sign-in, append an unused path such as
+`/private/tmp/native-sign-in.json` to the `after` command. Keep the loopback portal running and immediately run the
+desktop's `published_vault_reopens_after_online_casepacket_sign_in` test with that fixture. The signed installer
+and installed upgrade still need to pass at the staged portal before retirement.
 
 ### Desktop trial activation
 

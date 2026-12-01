@@ -1,6 +1,6 @@
 # CasePacket
 
-> CasePacket is a desktop app for lawyers, advocates, chambers and legal teams preparing legal documents and indexed court bundles on their computers.
+> CasePacket is court bundle and legal PDF software for advocates, chambers and legal teams. Its optional local AI helps you search case papers, summarise PDFs and build a chronology from events you review.
 
 [CasePacket website](https://casepacket.legal/)
 
@@ -8,7 +8,7 @@ Desktop platforms: Windows and macOS.
 
 ## Document privacy
 
-Case files, working copies, recognised text and finished bundles stay on your device. CasePacket does not upload these files or their contents to its servers. [Read the Privacy Policy](https://casepacket.legal/privacy) for how the website handles account and support information.
+Case files, working copies, recognised text and finished bundles stay on your device. CasePacket does not upload these files or their contents to its servers. [Read the Privacy Policy](https://casepacket.legal/privacy/) for how the website handles account and support information.
 
 ## Product scope
 
@@ -38,6 +38,12 @@ Import PDFs and images into a matter. Group documents into parts, select which p
 OCR adds searchable text to a PDF working copy. Review the recognised text against the original scan.
 
 [See this workflow on the website](https://casepacket.legal/#ocr)
+
+### Review case papers with local AI
+
+On a supported device, download a model to search your matter, summarise PDFs and extract key information locally. Open the source page to check a finding or a suggested event before adding it to your chronology.
+
+[See this workflow on the website](https://casepacket.legal/#ai-review)
 
 ### Explore a document template example
 
@@ -109,6 +115,12 @@ Yes. OCR adds searchable text to a PDF working copy. Review the recognised text 
 
 [Explore the OCR workflow](https://casepacket.legal/#ocr)
 
+### Where does AI document review run?
+
+On your computer. On a supported device, download a compatible model during setup. CasePacket processes your documents locally. Open the cited PDF pages to check each finding before using it.
+
+[Explore AI document review](https://casepacket.legal/#ai-review)
+
 ### What happens when I add a late annexure to a bundle?
 
 Add the annexure to the matter, include it in the bundle and place it in the right order. Rebuild to update the page numbers, linked index and bookmarks, then review the new PDF before exporting it.
@@ -119,7 +131,7 @@ Add the annexure to the matter, include it in the bundle and place it in the rig
 
 No. Case files, recognised text and finished bundles stay on your computer. Early access, account services and support run through the website.
 
-[Read the Privacy Policy](https://casepacket.legal/privacy)
+[Read the Privacy Policy](https://casepacket.legal/privacy/)
 
 ### Which files does CasePacket encrypt?
 
@@ -139,6 +151,6 @@ Check whether early access registration is open. You can sign up without enterin
 
 ## Policies
 
-- [Privacy Policy](https://casepacket.legal/privacy)
-- [Terms and Conditions](https://casepacket.legal/terms)
-- [Refund and Cancellation Policy](https://casepacket.legal/refund-policy)
+- [Privacy Policy](https://casepacket.legal/privacy/)
+- [Terms and Conditions](https://casepacket.legal/terms/)
+- [Refund and Cancellation Policy](https://casepacket.legal/refund-policy/)

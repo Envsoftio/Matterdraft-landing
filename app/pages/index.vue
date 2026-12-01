@@ -15,6 +15,7 @@ const canonical = new URL(homepage.path, origin).href
 const websiteId = `${canonical}#website`
 const softwareId = `${canonical}#software`
 const publisherId = `${canonical}#publisher`
+const imageId = `${canonical}#social-image`
 const schema = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -23,7 +24,6 @@ const schema = {
       '@id': websiteId,
       url: canonical,
       name,
-      alternateName: site.shortName,
       inLanguage: language,
       publisher: { '@id': publisherId },
     },
@@ -38,7 +38,8 @@ const schema = {
       inLanguage: language,
       primaryImageOfPage: {
         '@type': 'ImageObject',
-        url: new URL(site.socialImage.path, origin).href,
+        '@id': imageId,
+        contentUrl: new URL(site.socialImage.path, origin).href,
         width: site.socialImage.width,
         height: site.socialImage.height,
       },
@@ -52,7 +53,10 @@ const schema = {
       creativeWorkStatus: site.status,
       applicationCategory: 'BusinessApplication',
       operatingSystem: site.platforms.join(', '),
-      featureList: site.capabilities.map(({ title }) => title),
+      featureList: site.capabilities
+        .filter(({ exampleOnly }) => !exampleOnly)
+        .map(({ title }) => title),
+      image: { '@id': imageId },
       publisher: { '@id': publisherId },
     },
     {

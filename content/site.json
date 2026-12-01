@@ -3,25 +3,24 @@
   "shortName": "CasePacket",
   "defaultOrigin": "https://casepacket.legal",
   "language": "en-IN",
-  "advocateSurveyUrl": "https://forms.gle/oZ4ziNTZoQ3QWEoh6",
   "publisher": {
     "name": "Envsoft Solutions LLP",
     "url": "https://envsoft.io/"
   },
   "homepage": {
     "path": "/",
-    "title": "Court Bundle Software for Advocates | CasePacket",
-    "description": "Build court bundles on your computer. Select and order case papers, make scans searchable, and rebuild page numbers, linked indexes and bookmarks when papers change.",
+    "title": "CasePacket | Court Bundles and Local AI Document Review",
+    "description": "Prepare indexed court bundles and review case papers with local AI on supported devices. Check document summaries and suggested events against the cited PDF pages.",
     "markdownPath": "/index.md"
   },
   "socialImage": {
     "path": "/og/casepacket-social.jpg",
     "width": 1200,
     "height": 630,
-    "alt": "CasePacket court bundle software for advocates"
+    "alt": "CasePacket court bundle software for advocates on Windows and macOS"
   },
-  "summary": "CasePacket is a desktop app for lawyers, advocates, chambers and legal teams preparing legal documents and indexed court bundles on their computers.",
-  "status": "Production",
+  "summary": "CasePacket is court bundle and legal PDF software for advocates, chambers and legal teams. Its optional local AI helps you search case papers, summarise PDFs and build a chronology from events you review.",
+  "status": "Early access",
   "platforms": ["Windows", "macOS"],
   "faq": [
     {
@@ -39,6 +38,11 @@
       "link": { "label": "Explore the OCR workflow", "path": "/#ocr" }
     },
     {
+      "question": "Where does AI document review run?",
+      "answer": "On your computer. On a supported device, download a compatible model during setup. CasePacket processes your documents locally. Open the cited PDF pages to check each finding before using it.",
+      "link": { "label": "Explore AI document review", "path": "/#ai-review" }
+    },
+    {
       "question": "What happens when I add a late annexure to a bundle?",
       "answer": "Add the annexure to the matter, include it in the bundle and place it in the right order. Rebuild to update the page numbers, linked index and bookmarks, then review the new PDF before exporting it.",
       "link": { "label": "Try changing the sample bundle", "path": "/#automation" }
@@ -46,7 +50,7 @@
     {
       "question": "Are case files uploaded to CasePacket’s servers?",
       "answer": "No. Case files, recognised text and finished bundles stay on your computer. Early access, account services and support run through the website.",
-      "link": { "label": "Read the Privacy Policy", "path": "/privacy" }
+      "link": { "label": "Read the Privacy Policy", "path": "/privacy/" }
     },
     {
       "question": "Which files does CasePacket encrypt?",
@@ -88,8 +92,14 @@
       "description": "OCR adds searchable text to a PDF working copy. Review the recognised text against the original scan."
     },
     {
+      "title": "Review case papers with local AI",
+      "anchor": "ai-review",
+      "description": "On a supported device, download a model to search your matter, summarise PDFs and extract key information locally. Open the source page to check a finding or a suggested event before adding it to your chronology."
+    },
+    {
       "title": "Explore a document template example",
       "anchor": "document-generation",
+      "exampleOnly": true,
       "description": "The website example shows how fictional matter details fill in the names, dates and references in a draft."
     },
     {
@@ -131,23 +141,26 @@
   "legalDocuments": [
     {
       "slug": "privacy",
+      "path": "/privacy/",
       "title": "Privacy Policy",
       "description": "How CasePacket keeps legal files on your device and handles account, early access and support information.",
-      "lastModified": "2026-01-15",
+      "lastModified": "2026-11-26",
       "markdownPath": "/privacy.md"
     },
     {
       "slug": "terms",
+      "path": "/terms/",
       "title": "Terms and Conditions",
       "description": "Terms for using the CasePacket website, account portal and desktop app.",
-      "lastModified": "2026-01-15",
+      "lastModified": "2026-11-19",
       "markdownPath": "/terms.md"
     },
     {
       "slug": "refund-policy",
+      "path": "/refund-policy/",
       "title": "Refund and Cancellation Policy",
       "description": "How to cancel a subscription, report a billing error or request a refund you are entitled to.",
-      "lastModified": "2026-01-15",
+      "lastModified": "2026-11-19",
       "markdownPath": "/refund-policy.md"
     }
   ]

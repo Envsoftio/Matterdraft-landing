@@ -30,13 +30,13 @@ workflow.
 Make sure you are authorised to work with each document. Review recognised text, page order, numbering, indexes,
 redactions and final exports before use or filing. CasePacket provides document tools. You remain responsible for legal
 advice, professional duties, and meeting court requirements. Keep a backup of important files. See
-our [Privacy Policy](/privacy) for how we handle account and support information.
+our [Privacy Policy](/privacy/) for how we handle account and support information.
 
 ## Purchases, cancellations and refunds
 
 The website does not currently take payments. For any future purchase, the seller, total price, licence scope and any renewal terms will be shown before you agree to pay. A recurring charge requires your agreement. If you accept a subscription, use the cancellation method stated in your order or contact [{{supportEmail}}](mailto:{{supportEmail}}) before renewal. Keep the cancellation confirmation.
 
-The [Refund and Cancellation Policy](/refund-policy) explains billing corrections and required remedies. Your mandatory consumer rights and any binding order commitments apply.
+The [Refund and Cancellation Policy](/refund-policy/) explains billing corrections and required remedies. Your mandatory consumer rights and any binding order commitments apply.
 
 ## Service and support
 

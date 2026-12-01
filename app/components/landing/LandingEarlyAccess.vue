@@ -168,7 +168,7 @@ async function submitEarlyAccess() {
                   I agree to receive emails about CasePacket early access and launch.
                 </FieldLabel>
                 <FieldDescription class="signup-privacy">
-                  <NuxtLink to="/privacy">Privacy policy</NuxtLink>
+                  <NuxtLink to="/privacy/">Privacy policy</NuxtLink>
                 </FieldDescription>
                 <FieldError class="signup-field-error"
                   >Agree to receive emails to join the list.</FieldError

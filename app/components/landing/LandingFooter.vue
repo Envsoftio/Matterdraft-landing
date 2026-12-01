@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ArrowUpRight } from '@lucide/vue'
 import site from '~~/content/site.json'
 import supportEmail from '~/data/support-contact'
 
@@ -14,18 +13,6 @@ defineProps<{ policy?: boolean }>()
             ><BrandLogo
           /></NuxtLink>
           <p>Prepare case files and indexed court bundles on your own computer.</p>
-          <p class="footer-survey">
-            <a
-              id="advocate-survey-footer"
-              class="survey-link text-action"
-              :href="site.advocateSurveyUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Advocate survey on Google Forms
-              <ArrowUpRight :size="14" aria-hidden="true" />
-            </a>
-          </p>
           <span class="footer-privacy-note">On-device processing</span>
         </div>
         <nav aria-label="Product links">
@@ -38,9 +25,9 @@ defineProps<{ policy?: boolean }>()
         </nav>
         <nav aria-label="Legal and account links">
           <strong>Help and policies</strong>
-          <NuxtLink to="/privacy">Privacy</NuxtLink>
-          <NuxtLink to="/terms">Terms</NuxtLink>
-          <NuxtLink to="/refund-policy">Refund policy</NuxtLink>
+          <NuxtLink to="/privacy/">Privacy</NuxtLink>
+          <NuxtLink to="/terms/">Terms</NuxtLink>
+          <NuxtLink to="/refund-policy/">Refund policy</NuxtLink>
           <NuxtLink to="/portal">Account portal</NuxtLink>
           <a :href="`mailto:${supportEmail}`">Contact support</a>
         </nav>

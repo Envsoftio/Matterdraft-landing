@@ -6,11 +6,16 @@ import { createClient } from '@libsql/client'
 import { hashPassword } from 'better-auth/crypto'
 import { desktopDownloadPlatforms } from '../lib/desktop-download-platforms.ts'
 
-const [stage, origin, database, fixturePath, keyPath, stableTag] = process.argv.slice(2)
+const [stage, origin, database, fixturePath, keyPath, stableTag, nativeFixturePath] =
+  process.argv.slice(2)
 assert.ok(['before', 'after'].includes(stage), 'Specify before or after')
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
 assert.match(database, /^file:\/private\/tmp\/.+\.db$/)
 assert.match(fixturePath, /^\/private\/tmp\/.+\.json$/)
+if (nativeFixturePath) {
+  assert.equal(stage, 'after')
+  assert.match(nativeFixturePath, /^\/private\/tmp\/.+\.json$/)
+}
 const publicKey = await readFile(keyPath, 'utf8')
 const db = createClient({ url: database })
 const previousClientId = 'matterdraft-studio-desktop'
@@ -45,7 +50,7 @@ function authorization(client, verifier = randomBytes(32).toString('base64url'))
   })
 }
 
-async function mint(client) {
+async function authorizationCode(client) {
   const verifier = randomBytes(32).toString('base64url')
   const query = authorization(client, verifier)
   const auth = await request(`/api/auth/oauth2/authorize?${query}`)
@@ -60,6 +65,12 @@ async function mint(client) {
   const callback = new URL((await consent.json()).url)
   assert.equal(callback.protocol + callback.pathname, client.callback)
   assert.equal(callback.searchParams.get('state'), query.get('state'))
+  assert.ok(callback.searchParams.get('code'))
+  return { callback, verifier }
+}
+
+async function mint(client) {
+  const { callback, verifier } = await authorizationCode(client)
   const exchange = await request('/api/auth/oauth2/token', {
     form: {
       grant_type: 'authorization_code',
@@ -228,6 +239,19 @@ try {
     })
     assert.ok(grantRows.rows.some(({ user_id }) => user_id === subject))
     assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
+    if (nativeFixturePath) {
+      const { callback, verifier } = await authorizationCode(current)
+      await writeFile(
+        nativeFixturePath,
+        JSON.stringify({
+          origin,
+          callback: callback.href,
+          verifier,
+          previous: { offline: fixture.offline, refresh: fixture.refresh, grant: fixture.grant },
+        }),
+        { mode: 0o600, flag: 'wx' },
+      )
+    }
     console.log(
       'Retired OAuth rejected. CasePacket reopened the same account and trial, and all four stable download routes were exercised.',
     )

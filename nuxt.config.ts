@@ -91,7 +91,7 @@ export default defineNuxtConfig({
     crawlLinks: false,
     routes: [
       settings.facts.homepage.path,
-      ...settings.facts.legalDocuments.map(({ slug }: { slug: string }) => `/${slug}`),
+      ...settings.facts.legalDocuments.map(({ path }: { path: string }) => path),
     ],
   },
   nitro: {

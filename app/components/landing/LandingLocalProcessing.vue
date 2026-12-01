@@ -20,7 +20,7 @@ const protections = [
         <SectionHeading v-bind="featureHeadings.local" layout="stack" />
         <NuxtLink
           class="mt-3 inline-block text-sm text-casepacket-accent underline underline-offset-4"
-          to="/privacy"
+          to="/privacy/"
         >
           Read the Privacy Policy
         </NuxtLink>

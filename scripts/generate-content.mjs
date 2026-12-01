@@ -62,17 +62,13 @@ export function renderRobots(config) {
 
 export function renderSitemap(
   config,
-  paths = [
-    config.facts.homepage.path,
-    ...config.facts.legalDocuments.map(({ slug }) => '/' + slug),
-  ],
-  legalDocs = config.facts.legalDocuments,
+  paths = [config.facts.homepage.path, ...config.facts.legalDocuments.map(({ path }) => path)],
 ) {
   const entries = config.indexable
     ? [...new Set(paths)].map((path) => {
-        const doc = legalDocs.find((d) => '/' + d.slug === path)
+        const doc = config.facts.legalDocuments.find((document) => document.path === path)
         const lastmod = doc?.lastModified
-          ? '  <lastmod>' + escapeXml(doc.lastModified) + '</lastmod>\n'
+          ? '    <lastmod>' + escapeXml(doc.lastModified) + '</lastmod>\n'
           : ''
         return (
           '  <url>\n    <loc>' +
@@ -109,7 +105,7 @@ export function renderProductMarkdown(config) {
     'Case files, working copies, recognised text and finished bundles stay on your device. ' +
       'CasePacket does not upload these files or their contents to its servers. ' +
       '[Read the Privacy Policy](' +
-      canonicalUrl('/privacy', siteUrl) +
+      canonicalUrl('/privacy/', siteUrl) +
       ') for how the website handles account and support information.',
     '',
     '## Product scope',
@@ -145,7 +141,7 @@ export function renderProductMarkdown(config) {
     '## Policies',
     '',
     ...facts.legalDocuments.map(
-      ({ slug, title }) => '- [' + title + '](' + canonicalUrl('/' + slug, siteUrl) + ')',
+      ({ path, title }) => '- [' + title + '](' + canonicalUrl(path, siteUrl) + ')',
     ),
   ]
   return lines.join('\n').trimEnd() + '\n'
@@ -170,6 +166,9 @@ export function renderLlmsIndex(config) {
       canonicalUrl(facts.homepage.markdownPath, siteUrl) +
       '): Product workflows, examples and limitations.',
     '- [Product website](' + homepage + '): Public feature descriptions and interactive examples.',
+    '- [Local AI document review](' +
+      homepage +
+      '#ai-review): Document summaries, key facts and chronology suggestions with source pages.',
     '- [Frequently asked questions](' +
       homepage +
       '#faq): Bundle exports, OCR, document privacy and early access.',
@@ -180,15 +179,15 @@ export function renderLlmsIndex(config) {
     '## Policies',
     '',
     ...facts.legalDocuments.map(
-      ({ slug, title, description }) =>
-        '- [' + title + '](' + canonicalUrl('/' + slug, siteUrl) + '): ' + description,
+      ({ path, title, description }) =>
+        '- [' + title + '](' + canonicalUrl(path, siteUrl) + '): ' + description,
     ),
     '',
     '## Policy Markdown (for AI agents)',
     '',
     ...facts.legalDocuments.map(
-      ({ slug, title }) =>
-        '- [' + title + ' Markdown](' + canonicalUrl('/' + slug + '.md', siteUrl) + ')',
+      ({ markdownPath, title }) =>
+        '- [' + title + ' Markdown](' + canonicalUrl(markdownPath, siteUrl) + ')',
     ),
     '',
     '## Optional',
@@ -255,13 +254,8 @@ export async function generateContent({ projectRoot = PROJECT_ROOT, env = proces
   }
 
   const product = renderProductMarkdown(config)
-  const paths = [
-    config.facts.homepage.path,
-    ...config.facts.legalDocuments.map(({ slug }) => '/' + slug),
-  ]
-  const legalDocs = config.facts.legalDocuments
   output.set('public/robots.txt', renderRobots(config))
-  output.set('public/sitemap.xml', renderSitemap(config, paths, legalDocs))
+  output.set('public/sitemap.xml', renderSitemap(config))
   output.set('public/llms.txt', renderLlmsIndex(config))
   output.set('public' + config.facts.homepage.markdownPath, product)
   output.set('public/llms-full.txt', product)
@@ -271,7 +265,7 @@ export async function generateContent({ projectRoot = PROJECT_ROOT, env = proces
     const marker =
       '---\ntitle: ' + document.title + '\ndescription: ' + document.description + '\n---\n'
     const body = prepareLegalMarkdown(document.markdown)
-    output.set('public/' + document.slug + '.md', marker + body)
+    output.set('public' + document.markdownPath, marker + body)
   }
 
   // Finish validation and parsing before replacing any previously generated file.

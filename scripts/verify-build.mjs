@@ -1,72 +1,115 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { NO_INDEX } from './discovery.mjs'
-import { copyPlaceholderPattern } from './generate-content.mjs'
+import { copyPlaceholderPattern, escapeXml } from './generate-content.mjs'
 import { loadSiteConfig } from './site-config.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url))),
   dist = join(root, 'dist')
 const settings = loadSiteConfig({ projectRoot: root })
-const { homepage, faq, legalDocuments, publisher, socialImage } = settings.facts
-const pages = ['', ...legalDocuments.map(({ slug }) => slug)]
+const { homepage, faq, legalDocuments, name, shortName, publisher, socialImage } = settings.facts
+const pages = [homepage, ...legalDocuments]
+const canonical = new URL(homepage.path, settings.siteUrl).href
+const socialUrl = new URL(socialImage.path, settings.siteUrl).href
+const retiredBrand = /matter[\s._-]*draft|forms\.gle\/oZ4ziNTZoQ3QWEoh6/i
+
+for (const entry of await readdir(dist, { recursive: true, withFileTypes: true })) {
+  if (
+    !entry.isFile() ||
+    !/\.(?:css|html|js|json|md|svg|txt|webmanifest|xml)$|^_headers$/.test(entry.name)
+  ) {
+    continue
+  }
+  const file = join(entry.parentPath, entry.name)
+  assert(
+    !retiredBrand.test(await readFile(file, 'utf8')),
+    `Retired branding in ${relative(dist, file)}`,
+  )
+}
+
+function readStructuredData(html, route) {
+  const script = html.match(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)
+  assert(script, `JSON-LD missing on ${route}`)
+  return JSON.parse(script[1])
+}
+
 const pageReports = []
-for (const route of pages) {
+for (const { path: route, slug, title, description, markdownPath } of pages) {
   const html = await readFile(join(dist, route, 'index.html'), 'utf8')
-  assert.doesNotMatch(html, copyPlaceholderPattern, `Publication placeholder on /${route}`)
-  const canonical = new URL(route ? `/${route}` : '/', settings.siteUrl).href
-  assert(
-    html.includes(`rel="canonical" href="${canonical}"`) ||
-      html.includes(`href="${canonical}" rel="canonical"`),
-    `Missing canonical on /${route}`,
-  )
-  assert.equal([...html.matchAll(/<h1(?:\s|>)/g)].length, 1, `Expected one H1 on /${route}`)
-  assert(
-    /<meta\s+name="description"\s+content="[^\"]+"/.test(html),
-    `Missing description on /${route}`,
-  )
-  assert(html.includes('property="og:image"'), `Missing social image on /${route}`)
-  const robots = [...html.matchAll(/<meta name="robots" content="([^"]+)">/g)].map(
+  const head = html.slice(0, html.indexOf('</head>'))
+  const pageUrl = new URL(route, settings.siteUrl).href
+  const pageTitle = slug ? `${title} | ${name}` : title
+  assert.doesNotMatch(html, copyPlaceholderPattern, `Publication placeholder on ${route}`)
+  const canonicalLinks = [...head.matchAll(/<link\b[^>]*>/g)]
+    .filter(([tag]) => tag.includes('rel="canonical"'))
+    .map(([tag]) => tag.match(/\bhref="([^"]+)"/)?.[1])
+  assert.deepEqual(canonicalLinks, [pageUrl], `Incorrect canonical on ${route}`)
+  assert.equal([...html.matchAll(/<h1(?:\s|>)/g)].length, 1, `Expected one H1 on ${route}`)
+  assert(head.includes(`<title>${escapeXml(pageTitle)}</title>`), `Incorrect title on ${route}`)
+  for (const [attribute, value] of [
+    ['name="description"', description],
+    ['property="og:site_name"', name],
+    ['property="og:title"', pageTitle],
+    ['property="og:description"', description],
+    ['property="og:url"', pageUrl],
+    ['property="og:image"', socialUrl],
+    ['property="og:image:alt"', socialImage.alt],
+    ['name="twitter:card"', 'summary_large_image'],
+    ['name="twitter:title"', pageTitle],
+    ['name="twitter:description"', description],
+    ['name="twitter:image"', socialUrl],
+    ['name="twitter:image:alt"', socialImage.alt],
+  ]) {
+    assert(
+      head.includes(`<meta ${attribute} content="${escapeXml(value)}">`),
+      `Incorrect ${attribute} on ${route}`,
+    )
+  }
+  const robots = [...head.matchAll(/<meta name="robots" content="([^"]+)">/g)].map(
     (match) => match[1],
   )
   const expectedRobots = settings.indexable ? 'index, follow, max-image-preview:large' : NO_INDEX
-  assert.deepEqual(robots, [expectedRobots], `Incorrect robots metadata on /${route}`)
+  assert.deepEqual(robots, [expectedRobots], `Incorrect robots metadata on ${route}`)
   const supportHref = `href="mailto:${settings.supportEmail}"`
-  assert(html.includes(supportHref), `Missing configured support link on /${route}`)
-  if (route) {
+  assert(html.includes(supportHref), `Missing configured support link on ${route}`)
+  if (slug) {
     assert.match(html, /<strong>Effective date:<\/strong> \d{1,2} \w+ \d{4}/)
     assert.match(html, /<strong>Last updated:<\/strong> \d{1,2} \w+ \d{4}/)
     assert(html.includes('Envsoft Solutions LLP') && html.includes('Neha Sharma (CEO)'))
     assert(html.includes(`${supportHref}>${settings.supportEmail}</a>`))
-    const markdown = await readFile(join(dist, `${route}.md`), 'utf8')
+    const markdown = await readFile(join(dist, markdownPath), 'utf8')
     assert(markdown.includes(`[${settings.supportEmail}](mailto:${settings.supportEmail})`))
     assert.doesNotMatch(html, /Review draft|Publication notes/i)
+    const breadcrumbs = readStructuredData(head, route)
+    assert.equal(breadcrumbs['@type'], 'BreadcrumbList')
+    assert.deepEqual(
+      breadcrumbs.itemListElement.map(({ name, item }) => [name, item]),
+      [
+        ['Home', canonical],
+        [title, pageUrl],
+      ],
+      `Incorrect breadcrumb on ${route}`,
+    )
   }
-  assert(
-    html.includes(new URL(socialImage.path, settings.siteUrl).href),
-    `Missing absolute social image on /${route}`,
-  )
   assert(!html.includes('data:font/'), 'Embedded font data should be externalized')
   assert(!html.includes('fonts.googleapis.com'), 'Font must be self-hosted')
   const ids = [...html.matchAll(/\sid="([^\"]+)"/g)].map((m) => m[1])
-  assert.equal(ids.length, new Set(ids).size, `Duplicate IDs on /${route}`)
+  assert.equal(ids.length, new Set(ids).size, `Duplicate IDs on ${route}`)
   const cspMeta = html.match(/<meta http-equiv="Content-Security-Policy" content="([^\"]+)">/i)
-  assert(cspMeta, `Build-specific CSP is missing from /${route}`)
-  assert(
-    html.indexOf(cspMeta[0]) < html.indexOf('<script'),
-    `CSP must precede scripts on /${route}`,
-  )
+  assert(cspMeta, `Build-specific CSP is missing from ${route}`)
+  assert(html.indexOf(cspMeta[0]) < html.indexOf('<script'), `CSP must precede scripts on ${route}`)
   for (const script of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     if (!/\bsrc\s*=/.test(script[1]) && script[2]) {
       const hash = `sha256-${createHash('sha256').update(script[2]).digest('base64')}`
-      assert(cspMeta[1].includes(hash), `Inline script hash missing from CSP on /${route}`)
+      assert(cspMeta[1].includes(hash), `Inline script hash missing from CSP on ${route}`)
     }
   }
   pageReports.push({
-    route: `/${route}`,
+    route,
     htmlBytes: Buffer.byteLength(html),
     gzipBytes: gzipSync(html).length,
   })
@@ -104,14 +147,9 @@ for (const href of [
 assert.match(home, /<h1 id="hero-title">From case papers to an indexed court bundle<\/h1>/)
 const hero = home.match(/<section class="casepacket-hero"[\s\S]*?<\/section>/)?.[0]
 assert(hero?.includes('Desktop document preparation for advocates and chambers'))
-assert(hero?.includes('rebuild to update the page numbers, linked index and bookmarks together'))
+assert(hero?.includes('linked index and bookmarks'))
 assert(hero.includes('href="#early-access"') && hero.includes('href="#workflow"'))
 assert(hero.includes('one month free after launch'))
-const footer = home.match(/<footer class="casepacket-footer"[\s\S]*?<\/footer>/)?.[0]
-for (const section of [hero, footer]) {
-  assert(section?.includes(`href="${settings.facts.advocateSurveyUrl}"`))
-  assert(section.includes('Advocate survey on Google Forms'))
-}
 const shortcuts = home.match(/<nav class="bundle-shortcuts"[\s\S]*?<\/nav>/)?.[0]
 assert.deepEqual(
   [...(shortcuts?.matchAll(/<a href="(#[^"]+)"/g) ?? [])].map((match) => match[1]),
@@ -135,10 +173,6 @@ assert(home.indexOf('id="early-access"') < home.indexOf('id="workflow"'))
 assert(home.indexOf('id="workflow"') < home.indexOf('id="matter-workspace"'))
 const collation = home.match(/<section id="automation"[\s\S]*?<\/section>/)?.[0]
 assert(collation?.includes('Agreement.pdf starts on page <strong>43</strong>'))
-assert(
-  home.includes(`<title>${homepage.title}</title>`),
-  'Homepage title does not match the site configuration',
-)
 assert.equal(
   home.includes('type="text/markdown"'),
   settings.indexable,
@@ -161,17 +195,19 @@ assert(
   !home.includes('Request a demo') && !home.includes('data-demo') && !home.includes('demo-dialog'),
   'Demo request UI must be absent',
 )
-const structured = [...home.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].find((m) =>
-  m[1].includes('application/ld+json'),
-)
-assert(structured, 'JSON-LD missing')
-const schema = JSON.parse(structured[2])
+const schema = readStructuredData(home, homepage.path)
 const software = schema['@graph'].find((node) => node['@type'] === 'SoftwareApplication')
 const webPage = schema['@graph'].find((node) => node['@type'] === 'WebPage')
 const website = schema['@graph'].find((node) => node['@type'] === 'WebSite')
 const publisherNode = schema['@graph'].find((node) => node['@type'] === 'Organization')
-assert.equal(software?.name, settings.facts.name)
-assert.equal(website?.name, settings.facts.name)
+assert.equal(software?.name, name)
+assert.equal(website?.name, name)
+assert.equal(website?.url, canonical)
+assert.equal(webPage?.url, canonical)
+assert.equal(webPage?.name, homepage.title)
+assert.equal(webPage?.description, homepage.description)
+assert.equal(webPage?.primaryImageOfPage?.contentUrl, socialUrl)
+assert.equal(software?.image?.['@id'], webPage.primaryImageOfPage['@id'])
 assert(publisherNode?.['@id'], 'Publisher structured data is missing')
 assert.equal(publisherNode.name, publisher.name)
 assert.equal(publisherNode.url, publisher.url)
@@ -215,13 +251,12 @@ for (const file of [
 ])
   assert((await stat(join(dist, file))).size > 0, `Missing ${file}`)
 const manifest = JSON.parse(await readFile(join(dist, 'site.webmanifest'), 'utf8'))
-assert.equal(manifest.name, settings.facts.name)
-assert.equal(manifest.short_name, settings.facts.name)
+assert.equal(manifest.name, name)
+assert.equal(manifest.short_name, shortName)
 const sitemap = await readFile(join(dist, 'sitemap.xml'), 'utf8')
 assert(sitemap.includes('<urlset'), 'Invalid sitemap')
-const canonical = new URL(homepage.path, settings.siteUrl).href
 const sitemapEntries = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1])
-const publicPages = pages.map((route) => new URL('/' + route, settings.siteUrl).href)
+const publicPages = pages.map(({ path }) => new URL(path, settings.siteUrl).href)
 assert.deepEqual(
   sitemapEntries,
   settings.indexable ? publicPages : [],
