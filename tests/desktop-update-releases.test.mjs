@@ -33,6 +33,67 @@ function release(tag, brand = 'CasePacket', platforms = Object.keys(packages)) {
   }
 }
 
+test('only Apple Silicon uses its unsigned pointer, with fallback when the pointer is absent', async (t) => {
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
+  const shared = release('v1.2.3-unsigned.55', 'CasePacket', ['darwin-aarch64', 'windows-x86_64'])
+  const targeted = release('v1.2.3-unsigned.56', 'CasePacket', ['darwin-aarch64'])
+  targeted.assets[0].id = 10
+  const pointer = (tag) =>
+    Response.json({
+      encoding: 'base64',
+      content: Buffer.from(JSON.stringify({ version: tag.slice(1) })).toString('base64'),
+    })
+  const manifest = (tag, platforms) =>
+    Response.json({
+      version: tag.slice(1),
+      platforms: Object.fromEntries(
+        platforms.map((platform) => [platform, { signature: 'fixture' }]),
+      ),
+    })
+  let applePointer = 'active'
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input)
+    const path = url.href.slice(upstream.length)
+    assert.ok(url.href.startsWith(upstream))
+    if (path === '/contents/latest-darwin-aarch64.json?ref=desktop-unsigned-updates') {
+      if (applePointer === 'active') return pointer(targeted.tag_name)
+      if (applePointer === 'malformed') return Response.json({ encoding: 'base64', content: '!' })
+      return new Response(null, { status: 404 })
+    }
+    if (path === '/contents/latest.json?ref=desktop-unsigned-updates')
+      return pointer(shared.tag_name)
+    if (path === '/releases?per_page=1') return Response.json([])
+    if (path === '/releases/tags/' + shared.tag_name) return Response.json(shared)
+    if (path === '/releases/tags/' + targeted.tag_name) return Response.json(targeted)
+    if (path === '/releases/assets/1')
+      return manifest(shared.tag_name, ['darwin-aarch64', 'windows-x86_64'])
+    if (path === '/releases/assets/10') return manifest(targeted.tag_name, ['darwin-aarch64'])
+    assert.fail('Unexpected GitHub API request')
+  })
+  const arm = await getDesktopUpdateManifest('unsigned', portal, 'darwin-aarch64')
+  assert.equal(arm.version, targeted.tag_name.slice(1))
+  assert.deepEqual(Object.keys(arm.platforms), ['darwin-aarch64'])
+  assert.equal(
+    arm.platforms['darwin-aarch64'].url,
+    `${portal}/api/desktop/updates/unsigned/${targeted.tag_name}/darwin-aarch64`,
+  )
+  const windows = await getDesktopUpdateManifest('unsigned', portal, 'windows-x86_64')
+  assert.equal(windows.version, shared.tag_name.slice(1))
+  assert.deepEqual(Object.keys(windows.platforms), ['windows-x86_64'])
+  const legacy = await getDesktopUpdateManifest('unsigned', portal)
+  assert.equal(legacy.version, shared.tag_name.slice(1))
+  assert.deepEqual(Object.keys(legacy.platforms), ['darwin-aarch64', 'windows-x86_64'])
+  applePointer = 'missing'
+  const fallback = await getDesktopUpdateManifest('unsigned', portal, 'darwin-aarch64')
+  assert.equal(fallback.version, shared.tag_name.slice(1))
+  assert.deepEqual(Object.keys(fallback.platforms), ['darwin-aarch64'])
+  applePointer = 'malformed'
+  await assert.rejects(getDesktopUpdateManifest('unsigned', portal, 'darwin-aarch64'), {
+    code: 'DEPENDENCY_UNAVAILABLE',
+  })
+})
+
 test('private manifest keeps exact release signatures and delivers through authenticated portal routes', async (t) => {
   process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
   t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
@@ -82,6 +143,11 @@ test('private manifest keeps exact release signatures and delivers through authe
           url: `${portal}/api/desktop/updates/${channel}/${tag}/${platform}`,
         })
       }
+      const targeted = await getDesktopUpdateManifest(channel, portal, 'darwin-aarch64')
+      assert.deepEqual(targeted, {
+        version,
+        platforms: { 'darwin-aarch64': result.platforms['darwin-aarch64'] },
+      })
       assert.equal(
         request.mock.calls.some(({ arguments: [url] }) => url.includes('/contents/')),
         channel === 'unsigned',
@@ -104,6 +170,12 @@ test('private manifest keeps exact release signatures and delivers through authe
         githubRelease.assets.pop()
         const appleSiliconOnly = await getDesktopUpdateManifest(channel, portal)
         assert.deepEqual(Object.keys(appleSiliconOnly.platforms), ['darwin-aarch64'])
+        assert.deepEqual(
+          await getDesktopUpdateManifest(channel, portal, 'darwin-aarch64'),
+          appleSiliconOnly,
+        )
+        assert.equal(await getDesktopUpdateManifest(channel, portal, 'windows-x86_64'), null)
+        assert.equal(await getDesktopUpdateManifest(channel, portal, 'darwin-x86_64'), null)
         await assert.rejects(getDesktopUpdateAsset(channel, tag, 'windows-x86_64'), {
           code: 'NOT_FOUND',
         })

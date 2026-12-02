@@ -108,11 +108,16 @@ Signature and installed-upgrade checks are separate release checks.
 
 The installer list and transfer require a verified customer with access to the selected account. The transfer endpoint records the user, platform, exact release tag and request time in `desktop_download`. Super Admins can review requests under **Installer downloads**. GitHub normally issues a short-lived download redirect, which goes straight to its release CDN. A recipient can reuse that URL until it expires. If GitHub returns the bytes directly, the portal streams the response within the hosting platform's response limits.
 
-Signed-in desktop clients check `/api/desktop/updates/unsigned` or `/api/desktop/updates/stable` using their portal OAuth session. The first route resolves the current tag from the private GitHub feed branch. The second uses GitHub's Latest designated release. Tauri verifies the update using the channel's embedded public key. Stage and verify the manual installer before retiring the previous OAuth client.
+Signed-in desktop clients check `/api/desktop/updates/unsigned` or `/api/desktop/updates/stable` using their
+portal OAuth session. On the unsigned channel, Apple Silicon clients that send `?platform=darwin-aarch64`
+read `latest-darwin-aarch64.json` on the private `desktop-unsigned-updates` branch. A missing Apple Silicon
+pointer falls back to `latest.json`. Older clients and other platforms use that shared pointer. The stable
+channel resolves GitHub's Latest designated release. The portal returns HTTP 204 when a requested platform
+has no package. Tauri verifies each update using the channel's embedded public key.
 
-Deploy the portal's Apple Silicon release support before advancing the shared update feed to an Apple Silicon-only
-release. An older updater on a platform missing from the new release can report an unavailable target. Development
-releases can be published to GitHub with the existing automatic update feed held at its previous release.
+Deploy the portal before advancing the Apple Silicon feed. The release tool checks for
+`X-CasePacket-Update-Protocol: 2` on the protected metadata route. Older Apple Silicon installations that use
+the shared or direct GitHub feed need one manual installation to join the Apple Silicon feed.
 
 If GitHub is unavailable, the page shows an error and retry action. When there is no complete release in the download
 channel, the page shows an unavailable state. Verify a signed-in browser download and a clean-device installation for

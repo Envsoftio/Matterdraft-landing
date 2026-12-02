@@ -5,6 +5,7 @@ import { portalRequestOrigin } from '../../../utils/portal-request-origin'
 import {
   getDesktopUpdateManifest,
   isDesktopUpdateChannel,
+  isDesktopUpdatePlatform,
 } from '../../../utils/desktop-update-releases'
 
 export default applicationRoute('/api/desktop/updates/[channel]', async (event) => {
@@ -12,8 +13,11 @@ export default applicationRoute('/api/desktop/updates/[channel]', async (event) 
   const channel = getRouterParam(event, 'channel')
   if (channel === 'verification') return sendNoContent(event)
   if (!isDesktopUpdateChannel(channel)) applicationFailure(404)
+  setHeader(event, 'X-CasePacket-Update-Protocol', '2')
   await requireDesktopUpdateAccount(event)
+  const { platform } = getQuery(event)
+  if (platform !== undefined && !isDesktopUpdatePlatform(platform)) applicationFailure(400)
   const origin = portalRequestOrigin(event) ?? new URL(portalBaseUrl()).origin
-  const manifest = await getDesktopUpdateManifest(channel, origin)
+  const manifest = await getDesktopUpdateManifest(channel, origin, platform)
   return manifest ?? sendNoContent(event)
 })

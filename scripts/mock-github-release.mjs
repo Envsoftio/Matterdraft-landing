@@ -33,6 +33,13 @@ const updates = Object.values(updateNames).map((name, index) => ({
   name: `CasePacket-0.1.1-${name}`,
 }))
 const metadata = { name: 'latest.json', id: 20, size: 200 }
+const appleSiliconTag = 'v0.1.1-unsigned.8'
+const appleSiliconManifest = {
+  version: appleSiliconTag.slice(1),
+  platforms: { 'darwin-aarch64': { signature: 'fixture-apple-silicon-signature' } },
+}
+const appleSiliconUpdate = { ...updates[0], id: 30 }
+const appleSiliconMetadata = { ...metadata, id: 31 }
 const release = {
   tag_name: installerTag,
   draft: false,
@@ -47,10 +54,15 @@ globalThis.fetch = async (input, options) => {
   if (url.href === api + '/releases?per_page=30') {
     return Response.json([release])
   }
-  if (url.href === api + '/contents/latest.json?ref=desktop-unsigned-updates')
+  if (
+    url.href === api + '/contents/latest.json?ref=desktop-unsigned-updates' ||
+    url.href === api + '/contents/latest-darwin-aarch64.json?ref=desktop-unsigned-updates'
+  )
     return Response.json({
       encoding: 'base64',
-      content: Buffer.from(JSON.stringify(manifest)).toString('base64'),
+      content: Buffer.from(
+        JSON.stringify(url.pathname.endsWith('latest.json') ? manifest : appleSiliconManifest),
+      ).toString('base64'),
     })
   if (url.href === api + '/releases/tags/' + tag)
     return Response.json({
@@ -58,14 +70,26 @@ globalThis.fetch = async (input, options) => {
       tag_name: tag,
       assets: [...release.assets, ...updates, metadata],
     })
+  if (url.href === api + '/releases/tags/' + appleSiliconTag)
+    return Response.json({
+      ...release,
+      tag_name: appleSiliconTag,
+      assets: [appleSiliconUpdate, appleSiliconMetadata],
+    })
   if (url.href.startsWith(api + '/releases/assets/')) {
-    const asset = [...release.assets, ...updates, metadata].find(
-      ({ id }) => id === Number(url.pathname.split('/').at(-1)),
-    )
+    const asset = [
+      ...release.assets,
+      ...updates,
+      metadata,
+      appleSiliconUpdate,
+      appleSiliconMetadata,
+    ].find(({ id }) => id === Number(url.pathname.split('/').at(-1)))
     if (asset && options?.headers?.Accept === 'application/octet-stream') {
       if (asset.id === metadata.id) return Response.json(manifest)
+      if (asset.id === appleSiliconMetadata.id) return Response.json(appleSiliconManifest)
       if (asset.id === 1) return new Response(bytes)
-      const assetTag = asset.id < 10 ? installerTag : tag
+      const assetTag =
+        asset.id === appleSiliconUpdate.id ? appleSiliconTag : asset.id < 10 ? installerTag : tag
       return Response.redirect(
         `https://release-assets.githubusercontent.com/${assetTag}/${asset.name}`,
       )

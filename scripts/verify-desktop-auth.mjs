@@ -190,7 +190,9 @@ try {
         redirect: 'manual',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
-    assert.equal((await updates(endpoint, '')).status, 401)
+    const unauthorized = await updates(endpoint + '?platform=darwin-aarch64', '')
+    assert.equal(unauthorized.status, 401)
+    assert.equal(unauthorized.headers.get('x-casepacket-update-protocol'), '2')
     assert.equal((await updates(endpoint, 'invalid-token')).status, 401)
     assert.equal((await updates(binary, '')).status, 401)
     const response = await updates(endpoint)
@@ -202,6 +204,34 @@ try {
       signature: 'fixture-signature',
       url: origin + binary,
     })
+    assert.equal((await updates(endpoint + '?platform=unknown')).status, 400)
+    assert.equal(
+      (await updates(endpoint + '?platform=darwin-aarch64&platform=windows-x86_64')).status,
+      400,
+    )
+    const targeted = await updates(endpoint + '?platform=darwin-aarch64')
+    assert.equal(targeted.status, 200, await targeted.clone().text())
+    const targetedBinary = `${endpoint}/v0.1.1-unsigned.8/darwin-aarch64`
+    assert.deepEqual(await targeted.json(), {
+      version: '0.1.1-unsigned.8',
+      platforms: {
+        'darwin-aarch64': {
+          signature: 'fixture-apple-silicon-signature',
+          url: origin + targetedBinary,
+        },
+      },
+    })
+    const targetedDownload = await updates(targetedBinary)
+    assert.equal(targetedDownload.status, 302)
+    assert.equal(
+      targetedDownload.headers.get('location'),
+      'https://release-assets.githubusercontent.com/v0.1.1-unsigned.8/CasePacket-0.1.1-macOS-arm64.app.tar.gz',
+    )
+    const windows = await updates(endpoint + '?platform=windows-x86_64')
+    assert.equal(windows.status, 200, await windows.clone().text())
+    const windowsManifest = await windows.json()
+    assert.equal(windowsManifest.version, manifest.version)
+    assert.deepEqual(Object.keys(windowsManifest.platforms), ['windows-x86_64'])
     const download = await updates(binary)
     assert.equal(download.status, 302)
     assert.equal(
@@ -209,7 +239,7 @@ try {
       'https://release-assets.githubusercontent.com/v0.1.1-unsigned.7/CasePacket-0.1.1-macOS-arm64.app.tar.gz',
     )
     assert.match(download.headers.get('cache-control'), /no-store/)
-    console.log('PASS private updater manifest and binary require a desktop OAuth session')
+    console.log('PASS authenticated Apple Silicon and shared updater feeds and download redirects')
   }
 
   if (process.env.CASEPACKET_PORTAL_CHECK_VAULT_RECOVERY === 'true') {

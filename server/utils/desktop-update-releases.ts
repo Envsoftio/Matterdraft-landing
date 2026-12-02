@@ -44,7 +44,7 @@ async function releaseByTag(channel: UpdateChannel, tag: string) {
     : null
 }
 
-async function channelRelease(channel: UpdateChannel) {
+async function channelRelease(channel: UpdateChannel, requestedPlatform?: UpdatePlatform) {
   if (channel === 'stable') {
     const release = await readGithubReleaseJson('/releases/latest', true)
     return isPublishedRelease(release) &&
@@ -53,10 +53,13 @@ async function channelRelease(channel: UpdateChannel) {
       ? release
       : null
   }
-  const pointer = await readGithubReleaseJson(
-    '/contents/latest.json?ref=desktop-unsigned-updates',
-    true,
-  )
+  const feedRef = '?ref=desktop-unsigned-updates'
+  const platformPointer =
+    requestedPlatform === 'darwin-aarch64'
+      ? await readGithubReleaseJson(`/contents/latest-${requestedPlatform}.json${feedRef}`, true)
+      : null
+  const pointer =
+    platformPointer ?? (await readGithubReleaseJson(`/contents/latest.json${feedRef}`, true))
   if (pointer === null) return null
   const file = pointer as { encoding?: unknown; content?: unknown }
   if (
@@ -76,8 +79,12 @@ async function channelRelease(channel: UpdateChannel) {
   return releaseByTag(channel, `v${version}`)
 }
 
-export async function getDesktopUpdateManifest(channel: UpdateChannel, portalOrigin: string) {
-  const release = await channelRelease(channel)
+export async function getDesktopUpdateManifest(
+  channel: UpdateChannel,
+  portalOrigin: string,
+  requestedPlatform?: UpdatePlatform,
+) {
+  const release = await channelRelease(channel, requestedPlatform)
   if (
     !release?.assets.some(
       (asset) => typeof asset?.name === 'string' && asset.name.startsWith('CasePacket-'),
@@ -105,11 +112,14 @@ export async function getDesktopUpdateManifest(channel: UpdateChannel, portalOri
       return [[platform, { signature, url: new URL(path, portalOrigin).href }]]
     }),
   )
+  if (requestedPlatform && !platforms[requestedPlatform]) return null
   return {
     version,
     ...(typeof payload.notes === 'string' ? { notes: payload.notes } : {}),
     ...(typeof payload.pub_date === 'string' ? { pub_date: payload.pub_date } : {}),
-    platforms,
+    platforms: requestedPlatform
+      ? { [requestedPlatform]: platforms[requestedPlatform] }
+      : platforms,
   }
 }
 
