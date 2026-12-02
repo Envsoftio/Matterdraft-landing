@@ -2532,6 +2532,13 @@ html[data-theme='dark'] .landing-page .casepacket-footer {
 }
 
 @media (max-width: 640px) {
+  @font-face {
+    font-family: 'Manrope Hero';
+    src: url('/fonts/manrope-latin-variable.woff2') format('woff2');
+    font-weight: 400 800;
+    font-display: optional;
+  }
+
   .landing-utility {
     text-align: center;
     padding-inline: 0;
@@ -2578,6 +2585,9 @@ html[data-theme='dark'] .landing-page .casepacket-footer {
   }
 
   .casepacket-hero {
+    /* A late font swap can add a headline line and move the entire hero. */
+    --font-sans: 'Manrope Hero', ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-sans);
     padding-block: 40px;
   }
 

@@ -51,3 +51,17 @@ Asset totals exclude speculative prefetches from the initial page counts. The ad
 1. Deploy the reviewed Netlify build to a preview. Check noindex headers and metadata, the empty sitemap and representative 301 and 404 responses at the edge.
 2. After the production deployment, fetch the homepage, feature pages, robots and sitemap and verify their canonical URLs and statuses. Inspect several URLs and submit the sitemap in Google Search Console if access is available.
 3. Measure the deployed pages with PageSpeed Insights or CrUX when field data becomes available. Use the 75th percentile LCP, INP and CLS to evaluate the requested targets. Google Search Console, deployed performance of the updated pages, and real-user Core Web Vitals remain unverified.
+
+## Mobile homepage layout shift follow-up
+
+Six cold live loads at 390 × 844 and 4× CPU slowdown reproduced CLS 0.1911 once in three Fast 4G runs and in all three Slow 4G runs. The headline grew from four to five lines when Manrope replaced the fallback, moving the hero description, buttons and workspace down 40 px.
+
+The mobile hero now uses the existing preloaded Manrope file with `font-display: optional`. If the font arrives after the initial paint, the browser can keep the system fallback for that visit. Chrome requested Manrope once per retest. [Chrome font display guidance](https://developer.chrome.com/docs/lighthouse/performance/font-display/#how-to-avoid-layout-shifts-caused-by-deferred-fonts)
+
+| Local production HTML at 390 × 844, Fast 4G, 4× CPU | Runs | LCP | CLS |
+| --- | ---: | ---: | ---: |
+| Baseline, Manrope delayed by 1 second | 1 | 791 ms | 0.1911 |
+| Fixed, same font delay | 2 | 780–783 ms | 0.00035 in both |
+| Fixed, no added font delay | 3 | 676–690 ms | 0.00 in all three |
+
+The fixed hero kept its initial height through the forced font delay. Type checking, formatting, all 78 tests and the production Node build passed. Live post-fix verification awaits deployment.
