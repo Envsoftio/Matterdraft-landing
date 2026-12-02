@@ -9,9 +9,9 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
    webhook secret, ZeptoMail credentials and Apps Script receiver. Point hosted billing integrations to the CasePacket routes.
 2. Stage the signed CasePacket release and the stable download selector before deploying the OAuth retirement. From a signed-in browser, open
    **Download and install** with a verified customer account. Use `npm run desktop:verify-installers -- <stable-tag>`
-   with the release read credential to confirm the Apple Silicon and Windows x64 installers are reachable, along with
-   any Intel Mac or Linux packages the release includes. Check the downloaded macOS Developer ID signatures and
-   notarization and Windows Authenticode. If the release includes a Linux AppImage, verify its detached signature with
+   with the release read credential to confirm the Apple Silicon installer and any additional packages in the release
+   are reachable. Check the downloaded macOS Developer ID signatures and notarization. If the release includes
+   Windows, check Authenticode. If it includes a Linux AppImage, verify its detached signature with
    the established stable key. Confirm an upgrade from the published release under a disposable OS profile.
    Hold the retirement deployment until the signed installer is reachable and the signature and installed upgrade pass.
 3. Back up the intended database and run `npm run db:migrate`. Migration
@@ -100,14 +100,19 @@ Account owners and billing managers see the published plans for their selected a
 Home links to **Download and install** inside the signed-in workspace. The server reads the newest complete build from
 private [`Envsoftio/advocate_app` GitHub Releases](https://github.com/Envsoftio/advocate_app/releases). Configure
 `CASEPACKET_RELEASES_GITHUB_TOKEN` in Netlify with Functions scope. Use a fine-grained token restricted to that
-repository with **Contents → Read-only**. The server requires four CasePacket installers in the same release. It prefers
-the newest complete stable release and offers a complete self-signed release when a stable one is unavailable.
+repository with **Contents → Read-only**. The server requires the Apple Silicon installer and offers any other packages
+in the selected release. It prefers the newest eligible stable release and offers a self-signed release when a stable one
+is unavailable.
 It caches the installer list for five minutes. A successful availability probe confirms the tag and download bytes.
 Signature and installed-upgrade checks are separate release checks.
 
 The installer list and transfer require a verified customer with access to the selected account. The transfer endpoint records the user, platform, exact release tag and request time in `desktop_download`. Super Admins can review requests under **Installer downloads**. GitHub normally issues a short-lived download redirect, which goes straight to its release CDN. A recipient can reuse that URL until it expires. If GitHub returns the bytes directly, the portal streams the response within the hosting platform's response limits.
 
 Signed-in desktop clients check `/api/desktop/updates/unsigned` or `/api/desktop/updates/stable` using their portal OAuth session. The first route resolves the current tag from the private GitHub feed branch. The second uses GitHub's Latest designated release. Tauri verifies the update using the channel's embedded public key. Stage and verify the manual installer before retiring the previous OAuth client.
+
+Deploy the portal's Apple Silicon release support before advancing the shared update feed to an Apple Silicon-only
+release. An older updater on a platform missing from the new release can report an unavailable target. Development
+releases can be published to GitHub with the existing automatic update feed held at its previous release.
 
 If GitHub is unavailable, the page shows an error and retry action. When there is no complete release in the download
 channel, the page shows an unavailable state. Verify a signed-in browser download and a clean-device installation for

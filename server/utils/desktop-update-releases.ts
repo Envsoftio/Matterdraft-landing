@@ -21,7 +21,7 @@ export function isDesktopUpdateChannel(channel: unknown): channel is 'stable' | 
 }
 type UpdateChannel = 'stable' | 'unsigned'
 type UpdatePlatform = keyof typeof updatePackages
-const requiredPlatforms = new Set<UpdatePlatform>(['darwin-aarch64', 'windows-x86_64'])
+const requiredPlatforms = new Set<UpdatePlatform>(['darwin-aarch64'])
 
 export function isDesktopUpdatePlatform(platform: unknown): platform is UpdatePlatform {
   return typeof platform === 'string' && Object.hasOwn(updatePackages, platform)

@@ -36,20 +36,25 @@ test('Desktop downloads prefer complete stable installers and omit legacy packag
   const legacy = release(7, true, 'MatterDraft-Studio')
   const current = release(8, false)
   const incomplete = release(9, false)
-  incomplete.assets.splice(2, 1)
+  incomplete.assets.shift()
   const draft = { ...release(10, false), draft: true }
   const olderStable = stableRelease(11, '0.1.9')
   const stable = stableRelease(12, '0.1.10')
   stable.assets = stable.assets.filter(({ name }) => /macOS-arm64|Windows-x64/.test(name))
   const incompleteStable = stableRelease(13, '0.1.11')
-  incompleteStable.assets.splice(2, 1)
+  incompleteStable.assets.shift()
   const prerelease = { ...stableRelease(14, '0.1.12'), prerelease: true }
+  const appleSiliconOnly = release(15, false)
+  appleSiliconOnly.assets = appleSiliconOnly.assets.filter(({ name }) =>
+    name.endsWith('macOS-arm64.dmg'),
+  )
   const fixtures = [
     [
       stable,
       [legacy, incomplete, current, draft, olderStable, stable, incompleteStable, prerelease],
     ],
     [current, [legacy, incomplete, current, draft, incompleteStable]],
+    [appleSiliconOnly, [current, appleSiliconOnly, incompleteStable]],
     [null, [legacy, incomplete, draft, incompleteStable]],
   ]
   for (const [chosen, releases] of fixtures) {
@@ -150,7 +155,7 @@ test('installer preflight requires the tested CasePacket release and reachable i
   )
   await verifyInstallerAvailability(
     tag,
-    installers.filter(({ platform }) => platform === 'macos-arm64' || platform === 'windows-x64'),
+    installers.filter(({ platform }) => platform === 'macos-arm64'),
   )
   directSize = null
   await verifyInstallerAvailability(tag, installers)

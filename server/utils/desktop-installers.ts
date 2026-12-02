@@ -43,7 +43,7 @@ const installerPackages = {
     requirements: '64-bit Linux with AppImage support',
   },
 } as const satisfies Record<DesktopDownloadPlatform, { label: string; requirements: string }>
-export const requiredInstallerPlatforms = ['macos-arm64', 'windows-x64'] as const
+export const requiredInstallerPlatforms = ['macos-arm64'] as const
 
 let cached: { expires: number; installers: Installer[] } | undefined
 

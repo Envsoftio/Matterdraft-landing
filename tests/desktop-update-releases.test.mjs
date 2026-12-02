@@ -102,6 +102,12 @@ test('private manifest keeps exact release signatures and delivers through authe
         delete manifest.platforms['darwin-x86_64']
         delete manifest.platforms['windows-x86_64']
         githubRelease.assets.pop()
+        const appleSiliconOnly = await getDesktopUpdateManifest(channel, portal)
+        assert.deepEqual(Object.keys(appleSiliconOnly.platforms), ['darwin-aarch64'])
+        await assert.rejects(getDesktopUpdateAsset(channel, tag, 'windows-x86_64'), {
+          code: 'NOT_FOUND',
+        })
+        delete manifest.platforms['darwin-aarch64']
         await assert.rejects(getDesktopUpdateManifest(channel, portal), {
           code: 'DEPENDENCY_UNAVAILABLE',
         })
