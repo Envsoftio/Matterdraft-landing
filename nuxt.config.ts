@@ -16,6 +16,8 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css', '~/assets/css/portal.css'],
   vite: {
     plugins: [tailwindcss()],
+    // Bundle the ESM icons so Netlify never requires Nuxt's ESM Vue runtime from CommonJS.
+    ssr: { noExternal: ['@lucide/vue'] },
     environments: {
       client: {
         build: {
