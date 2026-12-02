@@ -10,5 +10,6 @@ dist/
 coverage/
 *.log
 .DS_Store
-admindesign/
 /.idea/
+.seo-check
+.seo-baseline-build.log

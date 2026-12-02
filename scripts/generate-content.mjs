@@ -2,7 +2,13 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { privateAreas } from './discovery.mjs'
-import { canonicalUrl, loadSiteConfig, PROJECT_ROOT } from './site-config.mjs'
+import {
+  canonicalUrl,
+  loadSiteConfig,
+  PROJECT_ROOT,
+  publicPages,
+  publicRedirects,
+} from './site-config.mjs'
 
 const LEGAL_SLUGS = ['privacy', 'terms', 'refund-policy']
 export const copyPlaceholderPattern =
@@ -60,10 +66,7 @@ export function renderRobots(config) {
   ].join('\n')
 }
 
-export function renderSitemap(
-  config,
-  paths = [config.facts.homepage.path, ...config.facts.legalDocuments.map(({ path }) => path)],
-) {
+export function renderSitemap(config, paths = publicPages(config).map(({ path }) => path)) {
   const entries = config.indexable
     ? [...new Set(paths)].map((path) => {
         const doc = config.facts.legalDocuments.find((document) => document.path === path)
@@ -256,6 +259,11 @@ export async function generateContent({ projectRoot = PROJECT_ROOT, env = proces
   const product = renderProductMarkdown(config)
   output.set('public/robots.txt', renderRobots(config))
   output.set('public/sitemap.xml', renderSitemap(config))
+  // Netlify handles slash variants via Pretty URLs; explicit HTML aliases are forced.
+  const redirects = Object.entries(publicRedirects(config))
+    .filter(([alias]) => alias.endsWith('/index.html'))
+    .map(([alias, path]) => `${alias} ${path} 301!`)
+  output.set('public/_redirects', redirects.join('\n') + '\n')
   output.set('public/llms.txt', renderLlmsIndex(config))
   output.set('public' + config.facts.homepage.markdownPath, product)
   output.set('public/llms-full.txt', product)

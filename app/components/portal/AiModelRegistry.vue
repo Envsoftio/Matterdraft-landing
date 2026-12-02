@@ -208,7 +208,7 @@ function publish(model: AdminAiModel) {
       </p>
       <form class="mt-4 grid gap-4 sm:grid-cols-2" @submit.prevent="save">
         <div>
-          <label class="portal-label" for="ai-model-edit-name">Model name</label>
+          <label class="portal-label" for="ai-model-edit-name">Registry name</label>
           <CasePacketField
             ><input
               id="ai-model-edit-name"

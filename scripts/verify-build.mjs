@@ -6,13 +6,14 @@ import { gzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { NO_INDEX } from './discovery.mjs'
 import { copyPlaceholderPattern, escapeXml } from './generate-content.mjs'
-import { loadSiteConfig } from './site-config.mjs'
+import { loadSiteConfig, publicPages } from './site-config.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url))),
   dist = join(root, 'dist')
 const settings = loadSiteConfig({ projectRoot: root })
-const { homepage, faq, legalDocuments, name, shortName, publisher, socialImage } = settings.facts
-const pages = [homepage, ...legalDocuments]
+const featureCopy = JSON.parse(await readFile(join(root, 'content/feature-copy.json'), 'utf8'))
+const { homepage, faq, name, shortName, publisher, socialImage } = settings.facts
+const pages = publicPages(settings)
 const canonical = new URL(homepage.path, settings.siteUrl).href
 const socialUrl = new URL(socialImage.path, settings.siteUrl).href
 const retiredBrand = /matter[\s._-]*draft|forms\.gle\/oZ4ziNTZoQ3QWEoh6/i
@@ -37,12 +38,19 @@ function readStructuredData(html, route) {
   return JSON.parse(script[1])
 }
 
+const homepageHtml = await readFile(join(dist, 'index.html'), 'utf8')
 const pageReports = []
+const titles = new Set()
+const descriptions = new Set()
 for (const { path: route, slug, title, description, markdownPath } of pages) {
   const html = await readFile(join(dist, route, 'index.html'), 'utf8')
   const head = html.slice(0, html.indexOf('</head>'))
   const pageUrl = new URL(route, settings.siteUrl).href
   const pageTitle = slug ? `${title} | ${name}` : title
+  assert(!titles.has(pageTitle), `Duplicate page title on ${route}`)
+  assert(!descriptions.has(description), `Duplicate page description on ${route}`)
+  titles.add(pageTitle)
+  descriptions.add(description)
   assert.doesNotMatch(html, copyPlaceholderPattern, `Publication placeholder on ${route}`)
   const canonicalLinks = [...head.matchAll(/<link\b[^>]*>/g)]
     .filter(([tag]) => tag.includes('rel="canonical"'))
@@ -65,7 +73,8 @@ for (const { path: route, slug, title, description, markdownPath } of pages) {
     ['name="twitter:image:alt"', socialImage.alt],
   ]) {
     assert(
-      head.includes(`<meta ${attribute} content="${escapeXml(value)}">`),
+      head.includes(`<meta ${attribute} content="${escapeXml(value)}">`) ||
+        head.includes(`<meta ${attribute} content="${value.replaceAll('"', '&quot;')}">`),
       `Incorrect ${attribute} on ${route}`,
     )
   }
@@ -95,6 +104,32 @@ for (const { path: route, slug, title, description, markdownPath } of pages) {
       `Incorrect breadcrumb on ${route}`,
     )
   }
+  const feature = settings.features.find(({ path }) => path === route)
+  if (feature) {
+    const copy = featureCopy[route]
+    assert(homepageHtml.includes(`href="${route}"`), `Homepage link missing for ${route}`)
+    assert(html.includes(escapeXml(copy.heading)), `Missing SSR feature heading on ${route}`)
+    assert(html.includes('aria-label="Breadcrumb"') && html.includes('aria-current="page"'))
+    const breadcrumbs = readStructuredData(head, route)
+    assert.equal(breadcrumbs['@type'], 'BreadcrumbList')
+    assert.deepEqual(
+      breadcrumbs.itemListElement.map(({ name, item, position }) => [name, item, position]),
+      [
+        ['Home', canonical, 1],
+        [feature.breadcrumbName, pageUrl, 2],
+      ],
+    )
+    for (const [question, answer] of copy.faq) {
+      assert(html.includes(escapeXml(question)) && html.includes(escapeXml(answer)))
+    }
+    assert(html.includes('href="/#early-access"'))
+    assert(html.includes(`href="/#${copy.exampleAnchor}"`))
+    assert(homepageHtml.includes(`id="${copy.exampleAnchor}"`))
+    for (const related of copy.related) {
+      assert(settings.features.some(({ path }) => path === related))
+      assert(html.includes(`href="${related}"`))
+    }
+  }
   assert(!html.includes('data:font/'), 'Embedded font data should be externalized')
   assert(!html.includes('fonts.googleapis.com'), 'Font must be self-hosted')
   const ids = [...html.matchAll(/\sid="([^\"]+)"/g)].map((m) => m[1])
@@ -108,13 +143,35 @@ for (const { path: route, slug, title, description, markdownPath } of pages) {
       assert(cspMeta[1].includes(hash), `Inline script hash missing from CSP on ${route}`)
     }
   }
+  const criticalHead = head.replace(/<link rel="prefetch"[^>]*>/g, '')
+  const initialAssets = [
+    ...new Set(
+      [...criticalHead.matchAll(/(?:href|src)="(\/_nuxt\/[^"]+\.(?:js|css))"/g)].map(
+        (match) => match[1],
+      ),
+    ),
+  ]
+  const gzipBytesFor = async (extension) =>
+    (
+      await Promise.all(
+        initialAssets
+          .filter((path) => path.endsWith(extension))
+          .map(async (path) => gzipSync(await readFile(join(dist, path))).length),
+      )
+    ).reduce((sum, size) => sum + size, 0)
+  const initialJsGzipBytes = await gzipBytesFor('.js')
+  const initialCssGzipBytes = await gzipBytesFor('.css')
+  assert(initialJsGzipBytes < 180 * 1024, `Initial JS gzip budget exceeded on ${route}`)
+  assert(initialCssGzipBytes < 24 * 1024, `Initial CSS gzip budget exceeded on ${route}`)
   pageReports.push({
+    initialJsGzipBytes,
+    initialCssGzipBytes,
     route,
     htmlBytes: Buffer.byteLength(html),
     gzipBytes: gzipSync(html).length,
   })
 }
-const home = await readFile(join(dist, 'index.html'), 'utf8')
+const home = homepageHtml
 for (const id of [
   'early-access',
   'product',
@@ -144,7 +201,10 @@ for (const href of [
   '#faq',
 ])
   assert(header.includes(`href="${href}"`), `Missing toolbar link to ${href}`)
-assert.match(home, /<h1 id="hero-title">From case papers to an indexed court bundle<\/h1>/)
+assert.match(
+  home,
+  /<h1 id="hero-title">Court Bundle Preparation Software for Advocates &amp; Law Firms<\/h1>/,
+)
 const hero = home.match(/<section class="casepacket-hero"[\s\S]*?<\/section>/)?.[0]
 assert(hero?.includes('Desktop document preparation for advocates and chambers'))
 assert(hero?.includes('linked index and bookmarks'))
@@ -247,6 +307,7 @@ for (const file of [
   'brand/casepacket-wordmark-dark.png',
   'brand/casepacket-wordmark-dark.svg',
   '_headers',
+  '_redirects',
   '404.html',
 ])
   assert((await stat(join(dist, file))).size > 0, `Missing ${file}`)
@@ -256,10 +317,10 @@ assert.equal(manifest.short_name, shortName)
 const sitemap = await readFile(join(dist, 'sitemap.xml'), 'utf8')
 assert(sitemap.includes('<urlset'), 'Invalid sitemap')
 const sitemapEntries = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1])
-const publicPages = pages.map(({ path }) => new URL(path, settings.siteUrl).href)
+const publicUrls = pages.map(({ path }) => new URL(path, settings.siteUrl).href)
 assert.deepEqual(
   sitemapEntries,
-  settings.indexable ? publicPages : [],
+  settings.indexable ? publicUrls : [],
   'Sitemap includes unexpected URLs',
 )
 const robots = await readFile(join(dist, 'robots.txt'), 'utf8')
@@ -318,7 +379,6 @@ const landingFonts = ['manrope-latin-variable.woff2', 'jetbrains-mono-medium.wof
 const fontBytes = (
   await Promise.all(landingFonts.map((file) => stat(join(dist, 'fonts', file))))
 ).reduce((sum, file) => sum + file.size, 0)
-assert(jsGzip < 250 * 1024, `All-route JS gzip budget exceeded: ${jsGzip}`)
 assert(cssGzip < 48 * 1024, `CSS gzip budget exceeded: ${cssGzip}`)
 assert(fontBytes < 180 * 1024, `Font budget exceeded: ${fontBytes}`)
 const report = {

@@ -7,10 +7,10 @@ import LandingFooter from '~/components/landing/LandingFooter.vue'
 import site from '~~/content/site.json'
 
 const { homepage, name, language } = site
-useSiteSeo(homepage)
+useSiteSeo(homepage, { marketing: true })
 useLandingExperience()
 
-const origin = useRuntimeConfig().public.casepacket.siteUrl
+const origin = useAppConfig().publicSeo.siteUrl
 const canonical = new URL(homepage.path, origin).href
 const websiteId = `${canonical}#website`
 const softwareId = `${canonical}#software`
@@ -68,17 +68,6 @@ const schema = {
   ],
 }
 useHead({
-  bodyAttrs: { class: 'landing-page' },
-  link: [
-    {
-      key: 'body-font',
-      rel: 'preload',
-      href: '/fonts/manrope-latin-variable.woff2',
-      as: 'font',
-      type: 'font/woff2',
-      crossorigin: '',
-    },
-  ],
   script: [
     {
       key: 'casepacket-structured-data',

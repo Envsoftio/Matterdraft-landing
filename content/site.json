@@ -9,8 +9,8 @@
   },
   "homepage": {
     "path": "/",
-    "title": "CasePacket | Court Bundles and Local AI Document Review",
-    "description": "Prepare indexed court bundles and review case papers with local AI on supported devices. Check document summaries and suggested events against the cited PDF pages.",
+    "title": "CasePacket | Court Bundle Software for Advocates & Law Firms",
+    "description": "Prepare court-ready PDF bundles with automatic pagination, linked indexes, bookmarks and OCR. CasePacket keeps your legal documents on your computer.",
     "markdownPath": "/index.md"
   },
   "socialImage": {
@@ -35,17 +35,17 @@
     {
       "question": "Can CasePacket make scanned PDFs searchable?",
       "answer": "Yes. OCR adds searchable text to a PDF working copy. Review the recognised text against the original scan.",
-      "link": { "label": "Explore the OCR workflow", "path": "/#ocr" }
+      "link": { "label": "Explore the OCR workflow", "path": "/legal-document-ocr/" }
     },
     {
       "question": "Where does AI document review run?",
       "answer": "On your computer. On a supported device, download a compatible model during setup. CasePacket processes your documents locally. Open the cited PDF pages to check each finding before using it.",
-      "link": { "label": "Explore AI document review", "path": "/#ai-review" }
+      "link": { "label": "Explore AI document review", "path": "/local-ai-legal-document-review/" }
     },
     {
       "question": "What happens when I add a late annexure to a bundle?",
       "answer": "Add the annexure to the matter, include it in the bundle and place it in the right order. Rebuild to update the page numbers, linked index and bookmarks, then review the new PDF before exporting it.",
-      "link": { "label": "Try changing the sample bundle", "path": "/#automation" }
+      "link": { "label": "Explore PDF pagination", "path": "/pdf-pagination-software/" }
     },
     {
       "question": "Are case files uploaded to CasePacket’s servers?",

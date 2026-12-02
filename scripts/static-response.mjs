@@ -54,5 +54,6 @@ export function cacheControlForStaticResponse(pathname, status) {
   if (status !== 200 || pathname === '/_nuxt/builds/latest.json') return 'no-cache'
   if (pathname.startsWith('/_nuxt/')) return 'public, max-age=31536000, immutable'
   if (pathname.startsWith('/fonts/')) return 'public, max-age=86400'
+  if (pathname.startsWith('/brand/') || pathname.startsWith('/og/')) return 'public, max-age=86400'
   return 'no-cache'
 }

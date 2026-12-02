@@ -89,11 +89,14 @@ function finishGesture(event: PointerEvent) {
   <section class="casepacket-hero" id="landing-hero" aria-labelledby="hero-title">
     <div class="frame hero-intro">
       <p class="hero-eyebrow">Desktop document preparation for advocates and chambers</p>
-      <h1 id="hero-title">From case papers to an indexed court bundle</h1>
+      <h1 id="hero-title">Court Bundle Preparation Software for Advocates &amp; Law Firms</h1>
       <p class="hero-description">
         Organise your PDFs and scans into a paginated bundle with a linked index and bookmarks. On
-        supported devices, use <a href="#ai-review" class="underline">local AI</a> to find key facts
-        and check suggested chronology events against the original pages.
+        supported devices, use
+        <NuxtLink to="/local-ai-legal-document-review/" no-prefetch class="underline"
+          >local AI</NuxtLink
+        >
+        to find key facts and check suggested chronology events against the original pages.
       </p>
       <div class="hero-actions">
         <a href="#early-access" class="action primary">
@@ -203,14 +206,14 @@ function finishGesture(event: PointerEvent) {
                   {{ file.name === 'Agreement' ? 'ANNEXURE A' : file.name.toUpperCase() }} / BUNDLE
                   PAGES {{ file.start }}–{{ file.end }}
                 </small>
-                <h3>{{ file.name }} (Working Copy)</h3>
+                <h2>{{ file.name }} (Working Copy)</h2>
               </div>
               <div class="paper-ref">
                 REF: {{ matterReference }}
                 <b>Original Preserved</b>
               </div>
             </header>
-            <h4>{{ file.heading }}</h4>
+            <h3>{{ file.heading }}</h3>
             <p>{{ file.excerpt }}</p>
             <blockquote>
               <strong>

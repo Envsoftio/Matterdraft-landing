@@ -70,24 +70,37 @@ const desktopReleases = `SELECT *, row_number() OVER (
     AND (desktop_tier = 'search' OR (desktop_tier IS NOT NULL
       AND replace(lower(source_url), '_', '-') GLOB '*[-.]q8-0.gguf'))`
 
+const desktopModelNames = {
+  essential: 'CasePacket AI Lite',
+  balanced: 'CasePacket AI Core',
+  advanced: 'CasePacket AI Plus',
+  professional: 'CasePacket AI Pro',
+  search: 'CasePacket AI Search',
+} satisfies Record<BuiltInModelTier, string>
+
 export async function publishedModelCatalog(db: Client, includeModelIds = false) {
   const { rows } = await db.execute(`WITH releases AS (${desktopReleases})
-    SELECT r.desktop_tier AS tier, r.desktop_name AS name, r.revision, r.bytes, r.sha256,
+    SELECT r.desktop_tier AS tier, r.revision, r.bytes, r.sha256,
       r.source_url AS url, r.release_rank = 1 AND coalesce(a.enabled, 0) = 1 AS download_enabled
     FROM releases r LEFT JOIN ai_model_availability a ON a.model_id = r.model_id
     ORDER BY r.desktop_published_at DESC, r.sha256`)
   return {
     version: 2,
-    models: rows.map(({ tier, name, revision, bytes, sha256, url, download_enabled }) => ({
-      tier,
-      ...(includeModelIds ? { model_id: artifactModelId(String(url)) } : {}),
-      name,
-      revision,
-      bytes,
-      sha256,
-      url,
-      download_enabled: download_enabled === 1,
-    })),
+    models: rows.flatMap(({ tier, revision, bytes, sha256, url, download_enabled }) => {
+      if (!desktopTier(tier)) return []
+      return [
+        {
+          tier,
+          ...(includeModelIds ? { model_id: artifactModelId(String(url)) } : {}),
+          name: desktopModelNames[tier],
+          revision,
+          bytes,
+          sha256,
+          url,
+          download_enabled: download_enabled === 1,
+        },
+      ]
+    }),
   }
 }
 

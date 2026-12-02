@@ -81,8 +81,15 @@ test('indexing defaults follow the deploy context and support existing overrides
   assert.equal(resolveSiteConfig({ CONTEXT: 'deploy-preview' }).indexable, false)
   assert.equal(resolveSiteConfig({}).siteUrl, 'https://casepacket.legal')
   assert.equal(resolveSiteConfig({ CONTEXT: 'branch-deploy' }).indexable, false)
-  assert.equal(resolveSiteConfig({ CONTEXT: 'branch-deploy', INDEXABLE: 'true' }).indexable, true)
+  assert.equal(resolveSiteConfig({ CONTEXT: 'branch-deploy', INDEXABLE: 'true' }).indexable, false)
   assert.equal(resolveSiteConfig({ INDEXABLE: 'false' }).indexable, false)
+  const staging = resolveSiteConfig({
+    CONTEXT: 'staging',
+    INDEXABLE: 'true',
+    CASEPACKET_SITE_URL: 'https://staging.example',
+  })
+  assert.equal(staging.siteUrl, 'https://casepacket.legal')
+  assert.equal(staging.indexable, false)
   assert.throws(() => resolveSiteConfig({ INDEXABLE: 'perhaps' }), /true or false/)
   assert.throws(
     () =>
@@ -151,7 +158,7 @@ test('published policies appear in discovery without listing private routes', ()
   }
   assert.doesNotMatch(robots, /Disallow: \/(?:privacy|terms|refund-policy)/)
   assert.match(robots, /Sitemap: https:\/\/example\.com\/sitemap\.xml/)
-  assert.equal((renderSitemap(config).match(/<url>/g) || []).length, 4)
+  assert.equal((renderSitemap(config).match(/<url>/g) || []).length, 10)
   for (const path of ['/privacy/', '/terms/', '/refund-policy/']) {
     assert.ok(renderSitemap(config).includes(`<loc>https://example.com${path}</loc>`))
     assert.ok(renderLlmsIndex(config).includes(`(https://example.com${path})`))
@@ -267,7 +274,7 @@ test('generation prepares policy HTML and keeps the Markdown source intact', asy
     projectRoot,
     env: { CASEPACKET_SUPPORT_EMAIL: supportEmail },
   })
-  assert.equal(result.written.length, 12)
+  assert.equal(result.written.length, 13)
   assert.match(
     await readFile(join(projectRoot, 'app/data/support-contact.ts'), 'utf8'),
     /export default 'help\+casepacket@example\.test'/,

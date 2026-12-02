@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { cacheControlForStaticResponse, negotiateEncoding } from './static-response.mjs'
 import { NO_INDEX } from './discovery.mjs'
+import { loadSiteConfig, publicRedirects } from './site-config.mjs'
 import earlyAccess from '../lib/early-access-sheets.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -20,6 +21,7 @@ const host = values.host || process.env.HOST || '0.0.0.0'
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('Preview port must be an integer from 1 to 65535.')
 const deployment = JSON.parse(await readFile(join(root, 'deploy/headers.json'), 'utf8'))
+const redirects = new Map(Object.entries(publicRedirects(loadSiteConfig())))
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -59,6 +61,12 @@ createServer(async (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' })
       response.end('Method not allowed. This static site does not accept submissions.')
+      return
+    }
+    const redirect = redirects.get(url.pathname)
+    if (redirect) {
+      response.writeHead(301, { Location: redirect + url.search })
+      response.end()
       return
     }
     const pathname = decodeURIComponent(url.pathname)

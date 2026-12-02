@@ -113,19 +113,19 @@ An exported bundle includes numbered pages, a linked index and bookmarks. Save o
 
 Yes. OCR adds searchable text to a PDF working copy. Review the recognised text against the original scan.
 
-[Explore the OCR workflow](https://casepacket.legal/#ocr)
+[Explore the OCR workflow](https://casepacket.legal/legal-document-ocr/)
 
 ### Where does AI document review run?
 
 On your computer. On a supported device, download a compatible model during setup. CasePacket processes your documents locally. Open the cited PDF pages to check each finding before using it.
 
-[Explore AI document review](https://casepacket.legal/#ai-review)
+[Explore AI document review](https://casepacket.legal/local-ai-legal-document-review/)
 
 ### What happens when I add a late annexure to a bundle?
 
 Add the annexure to the matter, include it in the bundle and place it in the right order. Rebuild to update the page numbers, linked index and bookmarks, then review the new PDF before exporting it.
 
-[Try changing the sample bundle](https://casepacket.legal/#automation)
+[Explore PDF pagination](https://casepacket.legal/pdf-pagination-software/)
 
 ### Are case files uploaded to CasePacket’s servers?
 

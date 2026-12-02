@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import features from '~~/content/features.json'
 import site from '~~/content/site.json'
 import supportEmail from '~/data/support-contact'
 
@@ -22,6 +23,9 @@ defineProps<{ policy?: boolean }>()
           <NuxtLink to="/#automation">Bundle indexing</NuxtLink>
           <NuxtLink to="/#workflow">Bundle workflow</NuxtLink>
           <NuxtLink to="/#faq">Frequently asked questions</NuxtLink>
+          <NuxtLink v-for="feature in features" :key="feature.path" :to="feature.path" no-prefetch>
+            {{ feature.breadcrumbName }}
+          </NuxtLink>
         </nav>
         <nav aria-label="Legal and account links">
           <strong>Help and policies</strong>

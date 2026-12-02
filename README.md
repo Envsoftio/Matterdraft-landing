@@ -75,7 +75,7 @@ Update existing settings in place using the names in the portal rollout guide.
 
 | Variable                                       | Default                                                                     | Effect                                                                                                          |
 |------------------------------------------------|-----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| `CASEPACKET_SITE_URL`                          | `https://casepacket.legal`                                                  | The one origin used for canonical URLs, social URLs, sitemap entries and Markdown links.                        |
+| `CASEPACKET_SITE_URL`                          | `https://casepacket.legal`                                                  | Origin for local builds. Netlify production and preview deploy contexts use the CasePacket production origin.                        |
 | `CASEPACKET_SUPPORT_EMAIL`                     | `hello@casepacket.legal`                                                   | Public support and policy contact address. Set the verified mailbox in the build environment.                  |
 | `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_URL`    | unset                                                                       | Private Google Apps Script web app `/exec` URL, available to Netlify Functions and the build.                   |
 | `CASEPACKET_EARLY_ACCESS_GOOGLE_SHEETS_SECRET` | unset                                                                       | Private shared secret, at least 32 characters, available to Netlify Functions and the build.                    |
@@ -120,9 +120,9 @@ Deploy the regenerated `dist/` and its matching header configuration together. C
 
 ### Preview indexing
 
-Netlify deploy previews and branch deploys default to `noindex`. Their `robots.txt` disallows crawling, their sitemap has
-no page entries, and the generated `_headers` file and local preview add a `noindex` response header. Existing deployments
-can still set `INDEXABLE` or `NUXT_PUBLIC_INDEXABLE` to override the default.
+Netlify deploy previews, branch deploys and builds with `CONTEXT=staging` use `noindex`. Their `robots.txt` disallows
+crawling, their sitemap has no page entries, and the generated headers add a `noindex` response header. Other
+non-production builds can set `INDEXABLE=false` or `NUXT_PUBLIC_INDEXABLE=false`.
 
 ## Policy pages
 
@@ -142,14 +142,14 @@ The client controller owns event listeners, timers, animation frames, observers 
 
 All workflow examples use sample data. OCR text, template fields, document ordering, pagination, bookmarks, volume planning, validation and PDF tool appearances are demonstrations. They do not open, upload, process, redact or export actual legal files. In particular, a visual redaction example does not remove underlying file content.
 
-The homepage and policy pages have individual titles, descriptions, canonical URLs and social previews. The homepage
+The homepage, feature pages and policy pages have individual titles, descriptions, canonical URLs and social previews. The homepage
 includes structured data describing CasePacket as software in development. Account, invitation, staff and sign-in pages
 use generic page descriptions and `noindex`. Both the Netlify server build and static export use the same
 response-header rules.
 
 The build generates:
 
-- `robots.txt` points to `sitemap.xml` and allows public content to be crawled by search engines and OpenAI's search crawler. The production sitemap lists the homepage and three policy pages.
+- `robots.txt` points to `sitemap.xml` and allows public content to be crawled by search engines and OpenAI's search crawler. The production sitemap lists the homepage, six feature pages and three policy pages.
 - `llms.txt` as a concise guide following the [llms.txt proposal](https://llmstxt.org/).
 - `index.md` as a readable product overview with links to the corresponding workflow sections and early access form.
 - `llms-full.txt` containing the product overview and links to the published policies.

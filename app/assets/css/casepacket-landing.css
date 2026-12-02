@@ -885,12 +885,18 @@
   color: var(--accent);
 }
 
-.sample-paper h3 {
+.casepacket-landing .sample-paper h2 {
   margin-top: 4px;
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.18px;
+  text-wrap: initial;
 }
 
-.sample-paper h4 {
+.casepacket-landing .sample-paper h3 {
   font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: normal;
 }
 
 .paper-ref {

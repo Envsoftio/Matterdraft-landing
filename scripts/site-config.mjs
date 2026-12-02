@@ -72,14 +72,41 @@ function supportMailbox(value) {
   return email
 }
 
-export function resolveSiteConfig(env = process.env, facts = defaultFacts) {
-  const isPreview = ['deploy-preview', 'branch-deploy'].includes(env.CONTEXT)
+const defaultFeatures = JSON.parse(
+  readFileSync(join(PROJECT_ROOT, 'content/features.json'), 'utf8'),
+)
+
+export function publicPages({ facts, features }) {
+  return [facts.homepage, ...facts.legalDocuments, ...features]
+}
+
+export function publicRedirects(settings) {
+  return Object.fromEntries(
+    publicPages(settings).flatMap(({ path }) => [
+      [path + 'index.html', path],
+      ...(path === '/' ? [] : [[path.slice(0, -1), path]]),
+    ]),
+  )
+}
+
+export function resolveSiteConfig(
+  env = process.env,
+  facts = defaultFacts,
+  features = defaultFeatures,
+) {
+  const isPreview = ['deploy-preview', 'branch-deploy', 'staging'].includes(env.CONTEXT)
+  const requestedIndexing = indexingSetting(env, !isPreview)
   return {
-    siteUrl: validateSiteOrigin(casePacketEnv('SITE_URL', env) || facts.defaultOrigin),
-    indexable: indexingSetting(env, !isPreview),
+    siteUrl: validateSiteOrigin(
+      isPreview || env.CONTEXT === 'production'
+        ? facts.defaultOrigin
+        : casePacketEnv('SITE_URL', env) || facts.defaultOrigin,
+    ),
+    indexable: !isPreview && requestedIndexing,
     earlyAccessEnabled: Boolean(getEarlyAccessDestination(env)),
     supportEmail: supportMailbox(env.CASEPACKET_SUPPORT_EMAIL),
     facts,
+    features,
   }
 }
 

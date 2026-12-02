@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { casePacketEnv } from './lib/casepacket-env.mjs'
 import { discoveryHeaders, NO_INDEX } from './scripts/discovery.mjs'
-import { loadSiteConfig } from './scripts/site-config.mjs'
+import { loadSiteConfig, publicPages, publicRedirects } from './scripts/site-config.mjs'
 
 const settings = loadSiteConfig()
 const seoHeaders = discoveryHeaders(settings)
@@ -48,6 +48,7 @@ export default defineNuxtConfig({
   typescript: { strict: true, typeCheck: false },
   sourcemap: { server: false, client: false },
   runtimeConfig: {
+    publicPageRedirects: publicRedirects(settings),
     public: {
       casepacket: {
         siteUrl: settings.siteUrl,
@@ -55,6 +56,9 @@ export default defineNuxtConfig({
         earlyAccessEnabled: settings.earlyAccessEnabled,
       },
     },
+  },
+  appConfig: {
+    publicSeo: { siteUrl: settings.siteUrl, indexable: settings.indexable },
   },
   app: {
     head: {
@@ -82,19 +86,28 @@ export default defineNuxtConfig({
           crossorigin: '',
         },
       ],
-      script: [{ src: '/theme-init.js' }],
+      script: [{ key: 'casepacket-theme-init', src: '/theme-init.js' }],
     },
     pageTransition: { name: 'page', mode: 'out-in' },
   },
   // Component traces in the browser can contain private session route parameters.
   features: { inlineStyles: false, devLogs: false },
   experimental: { payloadExtraction: true },
+  hooks: {
+    'pages:extend'(pages) {
+      for (const { path } of settings.features) {
+        pages.push({
+          name: path.slice(1, -1),
+          path,
+          file: fileURLToPath(new URL('./app/components/landing/FeaturePage.vue', import.meta.url)),
+          meta: { key: path },
+        })
+      }
+    },
+  },
   prerender: {
     crawlLinks: false,
-    routes: [
-      settings.facts.homepage.path,
-      ...settings.facts.legalDocuments.map(({ path }: { path: string }) => path),
-    ],
+    routes: publicPages(settings).map(({ path }) => path),
   },
   nitro: {
     // This server-side settings module is shared with builds and Netlify Functions.
@@ -120,5 +133,10 @@ export default defineNuxtConfig({
     },
     '/_nuxt/**': { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } },
     '/_nuxt/builds/latest.json': { headers: { 'Cache-Control': 'no-cache' } },
+    '/fonts/**': {
+      headers: { 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' },
+    },
+    '/brand/**': { headers: { 'Cache-Control': 'public, max-age=86400' } },
+    '/og/**': { headers: { 'Cache-Control': 'public, max-age=86400' } },
   },
 })

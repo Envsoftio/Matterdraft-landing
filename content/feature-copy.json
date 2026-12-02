@@ -1,0 +1,216 @@
+{
+  "/court-bundle-software/": {
+    "heading": "Court bundle software for legal teams",
+    "intro": "Assemble a court bundle in CasePacket, a desktop app for Windows and macOS. Bring together pleadings, exhibits and annexures, then export a paginated PDF with an index and bookmarks.",
+    "sections": [
+      [
+        "Build the bundle from a matter",
+        "Import PDFs and images, choose the documents that belong in the bundle, and arrange them in parts. Keep reference papers in the matter so they are available during preparation."
+      ],
+      [
+        "Review the sequence before export",
+        "Generate page numbers, page ranges, a linked index and bookmarks from the arranged documents. Use the bundle checks to review issues such as missing dates or unassigned categories. Open the final PDF and check the sequence and links before sharing it."
+      ],
+      [
+        "Plan a large bundle in volumes",
+        "Set a page target and inspect the proposed volume boundaries. Review where an oversized document would fall and whether the volume indexes match the exported files."
+      ]
+    ],
+    "faq": [
+      [
+        "Can I add an annexure after paginating the bundle?",
+        "Yes. Insert it in the document order, rebuild the bundle and review the updated numbering, index and bookmarks."
+      ],
+      [
+        "Can I export a single PDF or multiple volumes?",
+        "Yes. CasePacket supports a combined PDF or separate volumes with their own indexes."
+      ],
+      [
+        "What should I check before filing?",
+        "Check the applicable filing instructions and compare the exported PDF against the required order, page ranges and document set."
+      ]
+    ],
+    "exampleAnchor": "workflow",
+    "exampleLabel": "Explore the sample bundle workflow",
+    "related": ["/pdf-pagination-software/", "/pdf-indexing-bookmarks/", "/legal-document-ocr/"]
+  },
+  "/pdf-pagination-software/": {
+    "heading": "PDF pagination software for court bundles",
+    "intro": "Give each page in an assembled bundle a reference that readers can use. CasePacket numbers the arranged pages and updates document ranges when you rebuild.",
+    "sections": [
+      [
+        "Start with the document order",
+        "Put the included documents in sequence. If a source PDF has pages out of order, correct the working copy first. Check the final bundle against that sequence after applying numbering."
+      ],
+      [
+        "Rebuild after inserting or moving pages",
+        "A late exhibit changes the references for the documents after it. Rebuild the bundle after changing the order or length of a working copy, then review the generated ranges and navigation."
+      ],
+      [
+        "Check how readers will cite a page",
+        "Compare the printed page number with the index range and the destination reached by its link. If you export volumes, check the file and page reference together so readers can locate the intended page."
+      ]
+    ],
+    "faq": [
+      [
+        "Do I have to retype the index after repagination?",
+        "CasePacket can regenerate the linked index from the current bundle order. Review the revised entries before export."
+      ],
+      [
+        "Can I reorder pages before generating the bundle?",
+        "Yes. Edit the page order in a working copy, then rebuild from the updated documents."
+      ],
+      [
+        "Will this change my imported originals?",
+        "Page edits are made on working copies. Check the numbered pages in the exported bundle."
+      ]
+    ],
+    "exampleAnchor": "automation",
+    "exampleLabel": "Try changing the sample pagination",
+    "related": ["/court-bundle-software/", "/pdf-indexing-bookmarks/"]
+  },
+  "/legal-document-ocr/": {
+    "heading": "OCR for scanned legal documents",
+    "intro": "Search scanned exhibits, correspondence and other image based PDFs. CasePacket runs optical character recognition on your computer and adds searchable text to a PDF working copy.",
+    "sections": [
+      [
+        "Recognise text from the scanned page",
+        "Import the scan into a matter and run OCR on the working copy. Use searchable text to locate a name, amount or phrase in a long document, then read it in the page image."
+      ],
+      [
+        "Check the entries that matter",
+        "Compare names, dates, amounts and reference numbers against the scan. A faint character, skewed page or crowded table can affect recognition, so verify any quotation before using it."
+      ],
+      [
+        "Prepare readable papers for the bundle",
+        "Review the search results and page legibility before including a scan in the bundle. When a page needs editing, work on its copy and retain the imported file for reference."
+      ]
+    ],
+    "faq": [
+      [
+        "Does CasePacket change the source scan?",
+        "CasePacket adds recognised text to the PDF working copy while preserving the imported original."
+      ],
+      [
+        "Where does document OCR run?",
+        "On your computer. CasePacket keeps case files and recognised text on your device."
+      ],
+      [
+        "Can I rely on a search with no matches?",
+        "Check the original pages if the text is critical. Recognition errors can cause a search to miss words that appear in the scan."
+      ]
+    ],
+    "exampleAnchor": "ocr",
+    "exampleLabel": "See the scanned page and text example",
+    "related": ["/court-bundle-software/", "/local-ai-legal-document-review/"]
+  },
+  "/pdf-indexing-bookmarks/": {
+    "heading": "Linked PDF indexing and bookmarks for court bundles",
+    "intro": "Help readers find the right document in a long PDF. CasePacket generates a linked index with document page ranges and bookmarks for navigating parts and papers.",
+    "sections": [
+      [
+        "Use the index to identify a document",
+        "Give documents clear names in the matter, arrange them in parts and review how each entry appears in the index. The entry gives the reader a page range and a link to the document."
+      ],
+      [
+        "Use bookmarks to move through the PDF",
+        "Organise parts and their documents into a hierarchy that makes sense in the PDF viewer. Check generated bookmarks alongside any manual labels and destinations you add."
+      ],
+      [
+        "Test the links after changes",
+        "Rebuild after moving a document or changing its length. Open the exported PDF, follow index entries and bookmarks, and verify that each lands on the intended first page."
+      ]
+    ],
+    "faq": [
+      [
+        "Where do readers see the index and bookmarks?",
+        "The index is part of the PDF pages. Bookmarks appear in the navigation panel of a PDF viewer that supports them."
+      ],
+      [
+        "Can I add manual bookmarks?",
+        "Yes. Review manual bookmark labels, page references and hierarchy alongside those generated from the document structure."
+      ],
+      [
+        "What happens when an exhibit moves?",
+        "Rebuild from the new document order, then check the regenerated index and bookmark destinations in the exported PDF."
+      ]
+    ],
+    "exampleAnchor": "workspace-preview",
+    "exampleLabel": "Explore the sample index and bookmarks",
+    "related": ["/pdf-pagination-software/", "/court-bundle-software/"]
+  },
+  "/legal-document-management/": {
+    "heading": "Local legal document management for case files",
+    "intro": "Use a desktop matter workspace to manage the PDFs and scans you need for document review and bundle preparation. Group the papers by purpose and decide which belong in the export.",
+    "sections": [
+      [
+        "Keep matter papers together",
+        "Import the pleadings, correspondence and attachments you need. Group documents into parts and keep supporting papers available for reference even when they are outside the bundle."
+      ],
+      [
+        "Preserve originals as you edit",
+        "Use working copies when splitting, reordering or extracting pages. Keeping the imported file available helps you check the revised page sequence and return to the original when needed."
+      ],
+      [
+        "Distinguish backups from copies you share",
+        "CasePacket encrypts the local vault and saved matter backups. Use the separate PDF export controls to apply password protection when sharing calls for it."
+      ]
+    ],
+    "faq": [
+      [
+        "Can I store a document without including it in the bundle?",
+        "Yes. Choose which papers to include and keep the others in the matter for reference."
+      ],
+      [
+        "Are exported PDFs encrypted automatically?",
+        "Standard PDF and ZIP exports can be opened without a password. Choose password protection for a PDF when you need an encrypted copy."
+      ],
+      [
+        "Which desktop platforms does CasePacket support?",
+        "CasePacket is built for Windows and macOS."
+      ]
+    ],
+    "exampleAnchor": "matter-workspace",
+    "exampleLabel": "Explore the sample matter workspace",
+    "related": [
+      "/court-bundle-software/",
+      "/legal-document-ocr/",
+      "/local-ai-legal-document-review/"
+    ]
+  },
+  "/local-ai-legal-document-review/": {
+    "heading": "Local AI for legal document review",
+    "intro": "Use CasePacket on a supported desktop to review long case papers. A compatible local model can help search a matter, summarise PDFs and surface facts and possible chronology entries for you to check.",
+    "sections": [
+      [
+        "Set up a compatible model",
+        "Download a compatible model during setup on a supported device. Review runs on the computer and CasePacket keeps case files and recognised text there."
+      ],
+      [
+        "Read the source page alongside the finding",
+        "Open the cited page to check the name, date or wording in a summary. If you are working with scanned papers, review the recognised text against the scan before relying on a detail."
+      ],
+      [
+        "Review suggested chronology entries",
+        "Compare each proposed event with its source, including who did what and when. Decide which checked entries to add to the chronology and resolve ambiguities in the underlying papers."
+      ]
+    ],
+    "faq": [
+      [
+        "Does local AI work on every computer?",
+        "Availability depends on the device and compatible model. The desktop app indicates the models available for setup."
+      ],
+      [
+        "Do I need internet access at setup?",
+        "A compatible model must be downloaded during setup. CasePacket then processes the documents locally."
+      ],
+      [
+        "Can I cite a generated summary directly?",
+        "Verify the finding against the original PDF page and use the source document when citing evidence."
+      ]
+    ],
+    "exampleAnchor": "ai-review",
+    "exampleLabel": "See a suggested event beside its source page",
+    "related": ["/legal-document-ocr/", "/legal-document-management/"]
+  }
+}

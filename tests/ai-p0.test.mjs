@@ -262,6 +262,13 @@ test('desktop model metadata follows the built-in download controls', async (t) 
   assert.deepEqual(await modelAvailability(db), currentOffer)
   assert.equal(currentOffer.model.id, 'qwen3.5-2b-q8-0')
   const withIds = await publishedModelCatalog(db, true)
+  assert.deepEqual(Object.fromEntries(withIds.models.map(({ tier, name }) => [tier, name])), {
+    essential: 'CasePacket AI Lite',
+    balanced: 'CasePacket AI Core',
+    advanced: 'CasePacket AI Plus',
+    professional: 'CasePacket AI Pro',
+    search: 'CasePacket AI Search',
+  })
   assert.deepEqual(
     withIds.models
       .filter(({ tier }) => tier === 'essential')
@@ -444,7 +451,7 @@ test('admin publishes a draft to the desktop catalog and keeps the earlier relea
   assert.deepEqual(current, {
     tier: 'essential',
     model_id: 'review-q8-0',
-    name: first.name,
+    name: 'CasePacket AI Lite',
     revision,
     bytes: 12_000,
     sha256,
@@ -469,9 +476,11 @@ test('admin publishes a draft to the desktop catalog and keeps the earlier relea
   const { models } = await publishedModelCatalog(db)
   current = models[0]
   assert.equal(current.sha256, successor)
-  assert.equal(current.name, edit.name)
+  assert.equal(current.name, 'CasePacket AI Lite')
   assert.equal(current.download_enabled, true)
-  assert.equal(models.find((model) => model.sha256 === sha256).download_enabled, false)
+  const previous = models.find((model) => model.sha256 === sha256)
+  assert.equal(previous.name, 'CasePacket AI Lite')
+  assert.equal(previous.download_enabled, false)
   assert.ok(!(await modelCatalog(db)).models.some((model) => model.sha256 === successor))
   const { rows } = await db.execute(
     "SELECT COUNT(*) AS total FROM audit_event WHERE event_type = 'ai_model.publish_release'",

@@ -1,3 +1,4 @@
+import themeInit from '~~/public/theme-init.js?raw'
 import site from '~~/content/site.json'
 import { NO_INDEX } from '~~/scripts/discovery.mjs'
 
@@ -10,11 +11,11 @@ export interface PageSeo {
 }
 
 /** Public documents derive canonical and social URLs from the configured origin. */
-export function useSiteSeo(page: PageSeo): void {
-  const config = useRuntimeConfig().public.casepacket
+export function useSiteSeo(page: PageSeo, { marketing = false } = {}): void {
+  const config = useAppConfig().publicSeo
   const canonical = new URL(page.path, config.siteUrl).href
   const image = new URL(site.socialImage.path, config.siteUrl).href
-  const indexable = ['true', '1'].includes(String(config.indexable).toLowerCase())
+  const indexable = config.indexable
 
   const markdownAlternate =
     indexable && page.markdownPath
@@ -49,7 +50,32 @@ export function useSiteSeo(page: PageSeo): void {
     twitterImageAlt: site.socialImage.alt,
   })
 
+  if (marketing) {
+    useHead({
+      bodyAttrs: { class: 'landing-page' },
+      link: [
+        {
+          key: 'body-font',
+          rel: 'preload',
+          href: '/fonts/manrope-latin-variable.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: '',
+        },
+      ],
+    })
+  }
+
   useHead({
+    script: [
+      {
+        key: 'casepacket-theme-init',
+        src: false,
+        textContent: `if (!document.documentElement.dataset.theme) {
+${themeInit}
+}`,
+      },
+    ],
     link: [{ key: 'canonical', rel: 'canonical', href: canonical }, ...markdownAlternate],
   })
 
@@ -76,7 +102,7 @@ export function useSiteSeo(page: PageSeo): void {
     useHead({
       script: [
         {
-          key: 'policy-breadcrumb',
+          key: 'public-breadcrumb',
           type: 'application/ld+json',
           textContent: JSON.stringify(breadcrumbSchema).replace(/</g, '\\u003c'),
         },
