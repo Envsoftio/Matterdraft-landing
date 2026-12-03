@@ -12,9 +12,9 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
    with the release read credential to confirm the Apple Silicon installer and any additional packages in the release
    are reachable. Check the downloaded macOS Developer ID signatures and notarization. If the release includes
    Windows, check Authenticode. If it includes a Linux AppImage, verify its detached signature with
-   the established stable key. Confirm an upgrade from the published release under a disposable OS profile.
-   Hold the retirement deployment until the signed installer is reachable and the signature and installed upgrade pass.
-3. Back up the intended database and run `npm run db:migrate`. Migration
+   the established stable key. The fresh-install build does not satisfy the installed-upgrade gate.
+   Keep the production OAuth retirement on hold. Any change to that rollout gate requires separate approval.
+3. After separate approval to lift the hold, back up the intended database and run `npm run db:migrate`. Migration
    [`0039_casepacket_only_desktop_client`](../drizzle/0039_casepacket_only_desktop_client.sql) registers
    `casepacket-desktop` with its single CasePacket callback. Migration
    [`0042_retire_matterdraft_desktop_client`](../drizzle/0042_retire_matterdraft_desktop_client.sql) disables the old
@@ -22,20 +22,20 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
    removes the retired scheme from stored sign-in and sign-out callbacks using SQL compatible with Turso. It
    supersedes [migration `0043`](../drizzle/superseded/0043_remove_retired_desktop_callbacks.sql). The migrations
    preserve account records, consent, grant rows and audit history.
-4. Deploy the updated portal and verify the retired callback and refresh token are rejected. Verify browser sign-in,
+4. After applying the approved retirement, deploy the updated portal and verify the retired callback and refresh token are rejected. Verify browser sign-in,
    the manual installer, CasePacket sign-in and refresh, the original trial expiry, vault recovery and the protected
    updater. Test the early access receiver and a real email in the provider sandboxes.
-5. Users of earlier desktop builds download the staged installer from CasePacket and install it under the same OS
-   account. They must sign in online with their existing CasePacket account before opening the original vault.
-   Preserve the previous application data when removing the old app.
+5. Qualify the fresh-install installer in a disposable OS profile. Sign in online with a CasePacket account and
+   create a new vault. Preserve earlier application data, the rollback database, migration records and archived
+   installers.
 
 `CASEPACKET_SITE_URL` defaults to `https://casepacket.legal` for public canonicals, structured data and discovery.
 `BETTER_AUTH_URL` is the trusted portal origin for browser requests, authentication and account email. Set the matching
 origin for each preview. Existing payment links keep the callback URLs they were issued with.
 
-New vault recovery records use a version 2 CasePacket encryption binding. The portal reads both versions with the
-existing recovery encryption key. Existing ciphertext stays in place and the database schema stays the same.
-Once version 2 records have been written, use a portal build that can read both versions for any rollback.
+The fresh-install portal source reads and writes version 2 CasePacket vault recovery records. Earlier ciphertext
+remains in the database and requires a portal build that can read its version. The database schema and recovery
+encryption key are unchanged.
 
 Apply [`0044_qwen_q8_only`](../drizzle/0044_qwen_q8_only.sql) and deploy the model catalog API before distributing
 the Q8-only desktop. The migration moves Qwen download controls and tier-level reporting to the family IDs
@@ -180,8 +180,8 @@ node scripts/verify-published-desktop-cutover.mjs after http://127.0.0.1:3012 \
 
 The mock exercises the download routes. To test native first sign-in, append an unused path such as
 `/private/tmp/native-sign-in.json` to the `after` command. Keep the loopback portal running and immediately run the
-desktop's `published_vault_reopens_after_online_casepacket_sign_in` test with that fixture. The signed installer
-and installed upgrade still need to pass at the staged portal before retirement.
+desktop's `casepacket_vault_reopens_after_online_sign_in` test with that fixture. It exercises sign-in with a
+vault created by the current CasePacket build. This rehearsal does not clear the production OAuth retirement hold.
 
 ### Desktop trial activation
 

@@ -76,18 +76,15 @@ test('recovery encrypts keys, binds them to vault and membership, and audits rel
   const legacyCiphertext = Buffer.concat([nonce, legacyCipher.getAuthTag(), encrypted]).toString(
     'base64url',
   )
-  await db.execute({
-    sql: 'UPDATE vault_recovery_key SET ciphertext = ? WHERE vault_id = ?',
-    args: [legacyCiphertext, identity.vaultId],
-  })
-  assert.equal(await recoverVaultKey(db, identity), recoveryKey)
-  await saveVaultRecoveryKey(db, identity, recoveryKey)
-  for (const prefix of ['2.', '3.']) {
+  for (const prefix of ['', '2.', '3.']) {
     await db.execute({
       sql: 'UPDATE vault_recovery_key SET ciphertext = ? WHERE vault_id = ?',
       args: [prefix + legacyCiphertext, identity.vaultId],
     })
     await assert.rejects(recoverVaultKey(db, identity), { code: 'DEPENDENCY_UNAVAILABLE' })
+    await assert.rejects(saveVaultRecoveryKey(db, identity, recoveryKey), {
+      code: 'DEPENDENCY_UNAVAILABLE',
+    })
   }
   await db.execute("DELETE FROM account_membership WHERE user_id = 'advocate'")
   await assert.rejects(recoverVaultKey(db, identity), { code: 'NOT_FOUND' })

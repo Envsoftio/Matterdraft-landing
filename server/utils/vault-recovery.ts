@@ -13,9 +13,8 @@ function encryptionKey() {
   return Buffer.from(secret, 'hex')
 }
 
-function associatedData({ accountId, userId, vaultId }: VaultIdentity, version: 1 | 2) {
-  const namespace = version === 2 ? 'casepacket-vault-recovery-v2' : 'matterdraft-vault-recovery-v1'
-  return Buffer.from(JSON.stringify([namespace, accountId, userId, vaultId]))
+function associatedData({ accountId, userId, vaultId }: VaultIdentity) {
+  return Buffer.from(JSON.stringify(['casepacket-vault-recovery-v2', accountId, userId, vaultId]))
 }
 
 function encrypt(identity: VaultIdentity, recoveryKey: string) {
@@ -23,7 +22,7 @@ function encrypt(identity: VaultIdentity, recoveryKey: string) {
   const key = encryptionKey()
   try {
     const cipher = createCipheriv('aes-256-gcm', key, nonce)
-    cipher.setAAD(associatedData(identity, 2))
+    cipher.setAAD(associatedData(identity))
     const encrypted = Buffer.concat([cipher.update(recoveryKey, 'hex'), cipher.final()])
     return '2.' + Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString('base64url')
   } finally {
@@ -34,12 +33,10 @@ function encrypt(identity: VaultIdentity, recoveryKey: string) {
 function decrypt(identity: VaultIdentity, value: string) {
   const key = encryptionKey()
   try {
-    const version = value.startsWith('2.') ? 2 : 1
-    const payload = version === 2 ? value.slice(2) : value
-    if (!/^[A-Za-z0-9_-]{80}$/.test(payload)) applicationFailure(503)
-    const bytes = Buffer.from(payload, 'base64url')
+    if (!/^2\.[A-Za-z0-9_-]{80}$/.test(value)) applicationFailure(503)
+    const bytes = Buffer.from(value.slice(2), 'base64url')
     const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12))
-    decipher.setAAD(associatedData(identity, version))
+    decipher.setAAD(associatedData(identity))
     decipher.setAuthTag(bytes.subarray(12, 28))
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('hex')
   } catch {

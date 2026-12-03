@@ -247,7 +247,7 @@ try {
           origin,
           callback: callback.href,
           verifier,
-          previous: { offline: fixture.offline, refresh: fixture.refresh, grant: fixture.grant },
+          expected: { offline: fixture.offline },
         }),
         { mode: 0o600, flag: 'wx' },
       )

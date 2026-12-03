@@ -1,5 +1,13 @@
 # Delivery validation
 
+## Live CasePacket verification, 3 December 2026
+
+The public homepage and web manifest use CasePacket branding. The homepage canonical is
+`https://casepacket.legal/`. The eight retired asset URLs return HTTP 404. The hosted portal uses the
+CasePacket Turso hostname, and the original database is retained read-only for rollback. The current desktop
+OAuth client proceeds to sign-in. Production OAuth retirement remains on hold pending the signed installer
+and installed upgrade verification. [Hosted homepage](https://casepacket.legal/) · [Production deploy](https://app.netlify.com/projects/casepacket/deploys/6b115b044763a1b0e2fde2f2)
+
 ## CasePacket desktop sign-in cutover, 1 December 2026
 
 Migration `0039` passed on fresh and upgraded databases, including a fixture with the earlier callback bridge applied.
@@ -47,10 +55,10 @@ registry returned HTTP 404 for its RDAP lookup. The same registry returned a reg
 `casepacket.legal`. Control of the previous domain, hosted HTTPS, OAuth, updater delivery and the hosted migration
 remain release checks. [Registry lookup](https://rdap.identitydigital.services/rdap/domain/matterdraft.legal) · [Google Public DNS](https://dns.google/resolve?name=matterdraft.legal&type=A)
 
-`casepacket.legal` now resolves and serves HTTPS. The homepage title and web manifest still say MatterDraft Studio,
-and the homepage canonical still points to `matterdraft.legal`. The stable update route returned `SIGN_IN_REQUIRED`.
-The hosted portal validated the previous callback and sent the CasePacket callback to the authorization error route.
-Existing desktop installations use `matterdraft.legal` for portal access. [Hosted homepage](https://casepacket.legal/)
+In the 1 December hosted snapshot, the homepage and web manifest still used the previous branding and the
+canonical still pointed to the old domain. The stable update route returned `SIGN_IN_REQUIRED`. The portal
+validated the previous callback and sent the CasePacket callback to the authorization error route. Desktop
+installations from the earlier release used the old hostname for portal access.
 
 The hosted browser sign-in page loaded, and the sign-in API returned HTTP 403 `INVALID_ORIGIN` to a request from
 `https://casepacket.legal`. With the updated source and the existing production auth base URL, a disposable account
@@ -126,9 +134,9 @@ verified their SHA-256 checksums, and recorded the exact release tag for each do
 were denied. The run used a disposable database, loopback transport and working Git read access for the release
 requests.
 
-A read-only check of the checkout's configured remote libSQL database found 35 applied migrations. It found no
+In an earlier read-only check, the checkout's configured remote libSQL database had 35 applied migrations and no
 ledger entries for the current `0035`, `0036` or `0038` migration timestamps and hashes. The built-in OAuth client
-still accepted only the previous callback. The live CasePacket web manifest still identified MatterDraft Studio.
+accepted only the previous callback, and the web manifest still used the earlier branding at that time.
 A disposable compatibility run registered both callbacks, completed fresh PKCE sign-in with each callback, and rejected a
 callback mismatch on token exchange. All 19 portal browser groups passed. That fixture migrated through `0036`.
 Exercising the pending retirement SQL on that disposable portal blocked fresh sign-in through the previous

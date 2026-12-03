@@ -1,6 +1,6 @@
 # CasePacket public landing SEO audit
 
-The review covered the public marketing site in `matterdraft_nuxt`. The policy and account signup routes were included in regression checks. Admin and account application code was outside the SEO scope.
+The review covered the public marketing site in `casepacket_nuxt`. The policy and account signup routes were included in regression checks. Admin and account application code was outside the SEO scope.
 
 | Area | Confirmed baseline | Implementation |
 | --- | --- | --- |
