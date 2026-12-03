@@ -33,6 +33,10 @@ Deploy the portal at `https://casepacket.legal` for browser sign-in, desktop sig
 `BETTER_AUTH_URL` is the trusted portal origin for browser requests, authentication and account email. Set the matching
 origin for each preview. Existing payment links keep the callback URLs they were issued with.
 
+New vault recovery records use a version 2 CasePacket encryption binding. The portal reads both versions with the
+existing recovery encryption key. Existing ciphertext stays in place and the database schema stays the same.
+Once version 2 records have been written, use a portal build that can read both versions for any rollback.
+
 Apply [`0044_qwen_q8_only`](../drizzle/0044_qwen_q8_only.sql) and deploy the model catalog API before distributing
 the Q8-only desktop. The migration moves Qwen download controls and tier-level reporting to the family IDs
 `qwen3.5-2b`, `qwen3.5-4b`, `qwen3.5-9b` and `qwen3.5-27b`. Historical reports retain the SHA-256 and artifact

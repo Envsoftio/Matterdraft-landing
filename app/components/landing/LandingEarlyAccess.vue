@@ -9,7 +9,7 @@ import {
   FieldRoot,
   FormRoot,
 } from 'reka-ui'
-import { ArrowRight, Check, Star } from '@lucide/vue'
+import { ArrowRight, Check, ChevronDown, Star } from '@lucide/vue'
 import { vAnimateChange } from '~/utils/landing/animate-change'
 const roles = [
   'Advocate',
@@ -129,28 +129,40 @@ async function submitEarlyAccess() {
                 >
               </FieldRoot>
 
-              <FieldRoot v-animate-change="form.role" name="role" :disabled="pending">
+              <FieldRoot name="role" :disabled="pending">
                 <FieldLabel for="early-access-role">Your role <span>(optional)</span></FieldLabel>
-                <CasePacketSelect
-                  id="early-access-role"
-                  v-model="form.role"
-                  clearable
-                  placeholder="Select a role"
-                  :options="roles"
-                />
+                <div class="signup-select">
+                  <select
+                    id="early-access-role"
+                    v-model="form.role"
+                    class="casepacket-select"
+                    :disabled="pending"
+                  >
+                    <option value="">Select a role</option>
+                    <option v-for="role in roles" :key="role">{{ role }}</option>
+                  </select>
+                  <ChevronDown :size="14" aria-hidden="true" />
+                </div>
               </FieldRoot>
 
-              <FieldRoot v-animate-change="form.platform" name="platform" :disabled="pending">
+              <FieldRoot name="platform" :disabled="pending">
                 <FieldLabel for="early-access-platform"
                   >Preferred platform <span>(optional)</span></FieldLabel
                 >
-                <CasePacketSelect
-                  id="early-access-platform"
-                  v-model="form.platform"
-                  clearable
-                  placeholder="Select a platform"
-                  :options="['Windows', 'macOS', 'Both']"
-                />
+                <div class="signup-select">
+                  <select
+                    id="early-access-platform"
+                    v-model="form.platform"
+                    class="casepacket-select"
+                    :disabled="pending"
+                  >
+                    <option value="">Select a platform</option>
+                    <option>Windows</option>
+                    <option>macOS</option>
+                    <option>Both</option>
+                  </select>
+                  <ChevronDown :size="14" aria-hidden="true" />
+                </div>
               </FieldRoot>
             </div>
 

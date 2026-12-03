@@ -79,3 +79,21 @@ Local trials found that changing script fetch priority barely moved LCP. Inlinin
 | Fast 4G, final build | 3 | 0.468–0.492 s | 0.00035 |
 
 The comparison used production HTML served by the same local compressed fixture. The viewport had no horizontal overflow. The mobile menu hydrated and opened, and no separate entry stylesheet was downloaded. The static verifier checks that the inline CSS matches the compiled stylesheet, contributes to the homepage CSS budget and appears only on the homepage. All 78 tests, type checking, formatting, Node and Netlify builds, static generation and static verification passed. The live deployment has yet to receive the LCP change.
+
+## Mobile homepage interaction follow-up
+
+Chrome Event Timing was sampled at 390 × 844 with touch emulation, Slow 4G and 4× CPU slowdown. These controlled interaction timings cannot establish real-user INP. The public homepage supplied the menu and bundle checks. A local production-build fixture accepted synthetic early-access submissions so the production signup backend received no test requests.
+
+| Interaction | Baseline | Retest |
+| --- | ---: | ---: |
+| Navigation menu opens | 56–72 ms | Existing implementation |
+| Bundle export preview opens | 40–176 ms | Existing implementation |
+| Early-access role picker opens, trusted touch | 64–88 ms | 32 ms in both runs |
+| Early-access role picker opens, pointer input | 64–208 ms | 16 ms in all three runs |
+| Early-access submit feedback, pointer input | 16–24 ms | 24 ms in all three runs |
+
+The 208 ms role-picker event included 49 ms of pointer handler work and 18 ms of forced layout. The homepage form now uses native role and platform pickers, keeping the choices and allowing both fields to remain blank. The fixture verified selected values in the submitted payload, confirmation and focus restoration to the confirmation status. It also exercised invalid input, typing and consent.
+
+One mixed touch sequence recorded a 208 ms sample switch. Repeated targeted touch tests did not reproduce it, and disabling the sample animation did not consistently improve the result. The menu and bundle code were kept as-is.
+
+The changes passed the Node production build, type checking, formatting for the changed files and all 78 tests in an isolated copy. The native picker change still needs deployment before it can be measured live.

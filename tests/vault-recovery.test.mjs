@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createCipheriv, randomBytes } from 'node:crypto'
 import test from 'node:test'
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
@@ -43,9 +43,9 @@ test('recovery encrypts keys, binds them to vault and membership, and audits rel
   const records = await db.execute('SELECT ciphertext FROM vault_recovery_key')
   assert.equal(records.rows.length, 1)
   const ciphertext = records.rows[0].ciphertext
-  assert.equal(Buffer.from(ciphertext, 'base64url').length, 60)
+  assert.match(ciphertext, /^2\.[A-Za-z0-9_-]{80}$/)
   assert.equal(
-    Buffer.from(ciphertext, 'base64url').includes(Buffer.from(recoveryKey, 'hex')),
+    Buffer.from(ciphertext.slice(2), 'base64url').includes(Buffer.from(recoveryKey, 'hex')),
     false,
   )
   await db.execute({
@@ -64,6 +64,31 @@ test('recovery encrypts keys, binds them to vault and membership, and audits rel
   assert.equal(audit.rows[0].actor_user_id, identity.userId)
   assert.equal(audit.rows[0].subject_id, identity.vaultId)
   assert.equal(audit.rows[0].event_detail, '{}')
+
+  const nonce = randomBytes(12)
+  const legacyCipher = createCipheriv('aes-256-gcm', Buffer.from(encryptionKey, 'hex'), nonce)
+  legacyCipher.setAAD(
+    Buffer.from(
+      JSON.stringify(['matterdraft-vault-recovery-v1', 'chamber', 'advocate', identity.vaultId]),
+    ),
+  )
+  const encrypted = Buffer.concat([legacyCipher.update(recoveryKey, 'hex'), legacyCipher.final()])
+  const legacyCiphertext = Buffer.concat([nonce, legacyCipher.getAuthTag(), encrypted]).toString(
+    'base64url',
+  )
+  await db.execute({
+    sql: 'UPDATE vault_recovery_key SET ciphertext = ? WHERE vault_id = ?',
+    args: [legacyCiphertext, identity.vaultId],
+  })
+  assert.equal(await recoverVaultKey(db, identity), recoveryKey)
+  await saveVaultRecoveryKey(db, identity, recoveryKey)
+  for (const prefix of ['2.', '3.']) {
+    await db.execute({
+      sql: 'UPDATE vault_recovery_key SET ciphertext = ? WHERE vault_id = ?',
+      args: [prefix + legacyCiphertext, identity.vaultId],
+    })
+    await assert.rejects(recoverVaultKey(db, identity), { code: 'DEPENDENCY_UNAVAILABLE' })
+  }
   await db.execute("DELETE FROM account_membership WHERE user_id = 'advocate'")
   await assert.rejects(recoverVaultKey(db, identity), { code: 'NOT_FOUND' })
   await assert.rejects(saveVaultRecoveryKey(db, identity, recoveryKey), { code: 'ACCESS_DENIED' })

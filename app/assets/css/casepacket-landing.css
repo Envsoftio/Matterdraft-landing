@@ -1198,6 +1198,24 @@
   padding-inline: 12px;
 }
 
+.signup-select {
+  position: relative;
+}
+
+.signup-select .casepacket-select {
+  appearance: none;
+  padding-inline-end: 34px;
+  text-overflow: ellipsis;
+}
+
+.signup-select > svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
 .signup-fields input[aria-invalid='true']:not(:focus),
 .signup-consent button[aria-invalid='true']:not(:focus) {
   border-color: var(--danger);
