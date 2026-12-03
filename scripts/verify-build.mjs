@@ -160,7 +160,21 @@ for (const { path: route, slug, title, description, markdownPath } of pages) {
       )
     ).reduce((sum, size) => sum + size, 0)
   const initialJsGzipBytes = await gzipBytesFor('.js')
-  const initialCssGzipBytes = await gzipBytesFor('.css')
+  const homepageStyles = head.match(
+    /<style data-homepage-styles="(\/_nuxt\/entry\.[\w-]+\.css)">([\s\S]*?)<\/style>/,
+  )
+  let inlineCssGzipBytes = 0
+  if (route === homepage.path) {
+    assert(homepageStyles, 'Homepage must inline the compiled entry stylesheet')
+    const [, source, styles] = homepageStyles
+    const entry = await readFile(join(dist, source), 'utf8')
+    assert.equal(styles, entry.replace(/<\/style/gi, '<\\/style'))
+    assert(!initialAssets.includes(source), 'Homepage must not request the inlined entry CSS')
+    inlineCssGzipBytes = gzipSync(styles).length
+  } else {
+    assert(!homepageStyles, `Homepage stylesheet was inlined on ${route}`)
+  }
+  const initialCssGzipBytes = (await gzipBytesFor('.css')) + inlineCssGzipBytes
   assert(initialJsGzipBytes < 180 * 1024, `Initial JS gzip budget exceeded on ${route}`)
   assert(initialCssGzipBytes < 24 * 1024, `Initial CSS gzip budget exceeded on ${route}`)
   pageReports.push({

@@ -65,3 +65,17 @@ The mobile hero now uses the existing preloaded Manrope file with `font-display:
 | Fixed, no added font delay | 3 | 676–690 ms | 0.00 in all three |
 
 The fixed hero kept its initial height through the forced font delay. Type checking, formatting, all 78 tests and the production Node build passed. Live post-fix verification awaits deployment.
+
+## Slow 4G homepage LCP follow-up
+
+In a cold live Chrome run at 390 × 844 and 4× CPU slowdown, the homepage received its first byte at 1.04 s. The shared render-blocking stylesheet finished at 2.35 s, and first paint and LCP both landed at 2.54 s. Chrome attributed LCP to a paragraph in the hero.
+
+Local trials found that changing script fetch priority barely moved LCP. Inlining the compiled entry stylesheet into the prerendered homepage removed the blocking request. The external stylesheet remains available for other routes. The compressed homepage document grew from 12,921 B to 27,667 B in the benchmark, replacing a separate 14,888 B stylesheet transfer.
+
+| Cold Chrome at 390 × 844 and 4× CPU | Runs | LCP | CLS |
+| --- | ---: | ---: | ---: |
+| Slow 4G, baseline | 3 | 1.652–1.672 s | 0.00035 |
+| Slow 4G, final build | 3 | 0.900–0.928 s | 0.00035 |
+| Fast 4G, final build | 3 | 0.468–0.492 s | 0.00035 |
+
+The comparison used production HTML served by the same local compressed fixture. The viewport had no horizontal overflow. The mobile menu hydrated and opened, and no separate entry stylesheet was downloaded. The static verifier checks that the inline CSS matches the compiled stylesheet, contributes to the homepage CSS budget and appears only on the homepage. All 78 tests, type checking, formatting, Node and Netlify builds, static generation and static verification passed. The live deployment has yet to receive the LCP change.

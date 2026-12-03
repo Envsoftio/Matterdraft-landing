@@ -315,3 +315,13 @@ test('generation removes stale policy Markdown exports', async (t) => {
     'Keep this file.',
   )
 })
+
+test('generation includes legacy asset redirects in Netlify rules', async (t) => {
+  const projectRoot = await createFixture(t)
+  await generateContent({ projectRoot, env: {} })
+  const redirects = (await readFile(join(projectRoot, 'public/_redirects'), 'utf8')).split('\n')
+  assert(
+    redirects.includes('/brand/studio-wordmark-dark.png /brand/casepacket-wordmark-dark.png 301!'),
+  )
+  assert(redirects.includes('/og/matterdraft-social.jpg /og/casepacket-social.jpg 301!'))
+})

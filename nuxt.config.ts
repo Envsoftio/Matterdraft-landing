@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { casePacketEnv } from './lib/casepacket-env.mjs'
@@ -94,6 +96,29 @@ export default defineNuxtConfig({
   features: { inlineStyles: false, devLogs: false },
   experimental: { payloadExtraction: true },
   hooks: {
+    'nitro:init'(nitro) {
+      nitro.hooks.hook('prerender:generate', async (page) => {
+        if (page.route !== settings.facts.homepage.path || !page.contents || page.error) return
+
+        // Keep the compiled CSS in the prerendered homepage's first response.
+        const [tag, href] =
+          page.contents.match(
+            /<link rel="stylesheet" href="(\/_nuxt\/entry\.[\w-]+\.css)"[^>]*>/,
+          ) ?? []
+        if (!tag || !href) return
+
+        const assets = nitro.options.publicAssets.find(
+          ({ baseURL }) => baseURL?.replace(/\/$/, '') === '/_nuxt',
+        )
+        if (!assets) return
+        const css = await readFile(join(assets.dir, href.slice('/_nuxt/'.length)), 'utf8')
+        page.contents = page.contents.replace(
+          tag,
+          () =>
+            `<style data-homepage-styles="${href}">${css.replace(/<\/style/gi, '<\\/style')}</style>`,
+        )
+      })
+    },
     'pages:extend'(pages) {
       for (const { path } of settings.features) {
         pages.push({

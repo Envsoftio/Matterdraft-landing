@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { privateAreas } from './discovery.mjs'
 import {
   canonicalUrl,
+  legacyAssetRedirects,
   loadSiteConfig,
   PROJECT_ROOT,
   publicPages,
@@ -259,9 +260,11 @@ export async function generateContent({ projectRoot = PROJECT_ROOT, env = proces
   const product = renderProductMarkdown(config)
   output.set('public/robots.txt', renderRobots(config))
   output.set('public/sitemap.xml', renderSitemap(config))
-  // Netlify handles slash variants via Pretty URLs; explicit HTML aliases are forced.
+  // Netlify handles slash variants via Pretty URLs. Force explicit HTML and legacy asset aliases.
   const redirects = Object.entries(publicRedirects(config))
-    .filter(([alias]) => alias.endsWith('/index.html'))
+    .filter(
+      ([alias]) => alias.endsWith('/index.html') || Object.hasOwn(legacyAssetRedirects, alias),
+    )
     .map(([alias, path]) => `${alias} ${path} 301!`)
   output.set('public/_redirects', redirects.join('\n') + '\n')
   output.set('public/llms.txt', renderLlmsIndex(config))

@@ -80,13 +80,28 @@ export function publicPages({ facts, features }) {
   return [facts.homepage, ...facts.legalDocuments, ...features]
 }
 
+// Old emails and social shares can still link to these published URLs.
+export const legacyAssetRedirects = {
+  '/brand/matterdraft-mark.svg': '/brand/casepacket-mark.svg',
+  '/brand/matterdraft-studio-dark.svg': '/brand/casepacket-wordmark-dark.svg',
+  '/brand/matterdraft-studio-light.svg': '/brand/casepacket-wordmark-light.svg',
+  '/brand/studio-wordmark-dark.png': '/brand/casepacket-wordmark-dark.png',
+  '/brand/studio-wordmark-dark.svg': '/brand/casepacket-wordmark-dark.svg',
+  '/brand/studio-wordmark-light.png': '/brand/casepacket-wordmark-light.png',
+  '/brand/studio-wordmark-light.svg': '/brand/casepacket-wordmark-light.svg',
+  '/og/matterdraft-social.jpg': '/og/casepacket-social.jpg',
+}
+
 export function publicRedirects(settings) {
-  return Object.fromEntries(
-    publicPages(settings).flatMap(({ path }) => [
-      [path + 'index.html', path],
-      ...(path === '/' ? [] : [[path.slice(0, -1), path]]),
-    ]),
-  )
+  return {
+    ...Object.fromEntries(
+      publicPages(settings).flatMap(({ path }) => [
+        [path + 'index.html', path],
+        ...(path === '/' ? [] : [[path.slice(0, -1), path]]),
+      ]),
+    ),
+    ...legacyAssetRedirects,
+  }
 }
 
 export function resolveSiteConfig(
