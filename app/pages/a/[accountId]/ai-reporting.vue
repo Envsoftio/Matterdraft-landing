@@ -77,6 +77,17 @@ async function update(action: 'withdraw' | 'delete') {
               </p>
               <p>
                 {{
+                  installation.enrollmentSource === 'default'
+                    ? installation.enabled
+                      ? 'On by default'
+                      : 'Originally on by default'
+                    : installation.enrollmentSource === 'explicit'
+                      ? 'Turned on by you'
+                      : 'Previous reporting setting'
+                }}
+              </p>
+              <p>
+                {{
                   installation.lastReport
                     ? `Last reported ${utcTime.format(installation.lastReport)} UTC`
                     : 'No report on record'

@@ -727,6 +727,26 @@ test('default enrollment preserves existing category choices and account opt-out
   await assert.rejects(enroll(randomUUID(), 'b'), { code: 'ACCESS_DENIED' })
 })
 
+test('only an explicit turn-on changes the basis of default enrollment', async (t) => {
+  const db = await database(t)
+  const installationId = randomUUID()
+  const update = (action, extra = {}) =>
+    updateAiReporting(db, 'u', 'a', { action, accountId: 'a', installationId, ...extra })
+  const basis = async () => (await readOwnAiReporting(db, 'u', 'a'))[0].enrollmentSource
+  await update('enroll')
+  await update('consent', { enabled: true, featureActivity: false, expectedConsentVersion: 1 })
+  assert.equal(await basis(), 'default')
+  await assert.rejects(update('consent', { enabled: false, explicitChoice: true }), {
+    code: 'INVALID_INPUT',
+  })
+  await update('consent', { enabled: false })
+  assert.equal(await basis(), 'default')
+  await update('consent', { enabled: true, explicitChoice: true })
+  assert.equal(await basis(), 'explicit')
+  await updateAiReporting(db, 'u', 'a', { action: 'withdraw', accountId: 'a' }, true)
+  assert.equal(await basis(), 'explicit')
+})
+
 test('account opt-out works before the first installation and persists through deletion', async (t) => {
   const db = await database(t)
   await updateAiReporting(db, 'u', 'a', { action: 'withdraw', accountId: 'a' }, true)

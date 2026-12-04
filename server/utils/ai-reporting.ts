@@ -533,7 +533,7 @@ export async function updateAiReporting(
       applicationFailure(422)
     const result = await db.execute({
       sql: `INSERT INTO ai_reporting_installation (id, account_id, user_id, enabled, diagnostics, feature_activity, consent_version, updated_at, enrollment_source)
-      SELECT ?1,?2,?3,?4,?5,?6,1,?7,'explicit' WHERE
+      SELECT ?1,?2,?3,?4,?5,?6,1,?7,CASE WHEN ?4=1 THEN 'explicit' ELSE 'legacy' END WHERE
         (?8 IS NULL AND (?4=0 OR ?9=1 OR NOT EXISTS (
           SELECT 1 FROM ai_reporting_opt_out WHERE account_id=?2 AND user_id=?3
         ))) OR (?8 IS NOT NULL AND EXISTS (
@@ -544,6 +544,7 @@ export async function updateAiReporting(
         diagnostics = excluded.diagnostics, feature_activity = excluded.feature_activity,
         consent_version = consent_version + CASE WHEN enabled = excluded.enabled AND
           diagnostics = excluded.diagnostics AND feature_activity = excluded.feature_activity THEN 0 ELSE 1 END,
+        enrollment_source = CASE WHEN ?9=1 THEN 'explicit' ELSE enrollment_source END,
         updated_at = excluded.updated_at
       WHERE account_id = excluded.account_id AND user_id = excluded.user_id
       RETURNING enabled, diagnostics, feature_activity, consent_version`,
@@ -805,7 +806,7 @@ export async function updateAiReporting(
 
 export async function readOwnAiReporting(db: Client, userId: string, accountId: string) {
   const { rows } = await db.execute({
-    sql: `SELECT i.id, i.enabled, i.diagnostics, i.feature_activity, i.last_reported_at
+    sql: `SELECT i.id, i.enabled, i.diagnostics, i.feature_activity, i.enrollment_source, i.last_reported_at
       FROM ai_reporting_installation i JOIN account_membership m
         ON m.account_id=i.account_id AND m.user_id=i.user_id
       WHERE i.account_id=? AND i.user_id=? ORDER BY i.last_reported_at DESC, i.id`,
@@ -816,6 +817,7 @@ export async function readOwnAiReporting(db: Client, userId: string, accountId: 
     enabled: row.enabled === 1,
     diagnostics: row.enabled === 1 && row.diagnostics === 1,
     featureActivity: row.enabled === 1 && row.feature_activity === 1,
+    enrollmentSource: String(row.enrollment_source),
     lastReport: row.last_reported_at === null ? null : Number(row.last_reported_at),
   }))
 }
