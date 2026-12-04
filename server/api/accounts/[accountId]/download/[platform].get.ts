@@ -3,7 +3,7 @@ import { client } from '../../../../../lib/db'
 import { isDesktopDownloadPlatform } from '../../../../../lib/desktop-download-platforms'
 import { applicationFailure, applicationRoute } from '../../../../utils/application-error'
 import { requireAccount } from '../../../../utils/customer-account'
-import { getDesktopInstallers } from '../../../../utils/desktop-installers'
+import { getDesktopInstaller } from '../../../../utils/desktop-installers'
 import { sendReleaseAsset } from '../../../../utils/desktop-release-response'
 
 export default applicationRoute('/api/accounts/[accountId]/download/[platform]', async (event) => {
@@ -15,8 +15,7 @@ export default applicationRoute('/api/accounts/[accountId]/download/[platform]',
   const { releaseTag } = getQuery(event)
   if (!isDesktopDownloadPlatform(platform) || typeof releaseTag !== 'string')
     applicationFailure(422)
-  const installer = (await getDesktopInstallers()).find((entry) => entry.platform === platform)
-  if (!installer) applicationFailure(404)
+  const installer = await getDesktopInstaller(platform)
   if (releaseTag !== installer.releaseTag) applicationFailure(409)
 
   await client.execute({

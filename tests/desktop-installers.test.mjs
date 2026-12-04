@@ -28,10 +28,14 @@ function stableRelease(run, version) {
 
 test('Desktop downloads prefer complete stable installers and omit legacy packages', async (t) => {
   const token = process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+  const configuredPlatforms = process.env.CASEPACKET_DESKTOP_PLATFORMS
   process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  delete process.env.CASEPACKET_DESKTOP_PLATFORMS
   t.after(() => {
     if (token === undefined) delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
     else process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = token
+    if (configuredPlatforms === undefined) delete process.env.CASEPACKET_DESKTOP_PLATFORMS
+    else process.env.CASEPACKET_DESKTOP_PLATFORMS = configuredPlatforms
   })
   const legacy = release(7, true, 'MatterDraft-Studio')
   const current = release(8, false)
@@ -74,7 +78,7 @@ test('Desktop downloads prefer complete stable installers and omit legacy packag
       const installers = await getDesktopInstallers()
       assert.deepEqual(
         installers.map((installer) => installer.asset),
-        chosen?.assets ?? [],
+        chosen?.assets.filter(({ name }) => name.endsWith('macOS-arm64.dmg')) ?? [],
       )
       if (chosen) {
         const unsigned = chosen.tag_name.includes('-unsigned.')
@@ -88,14 +92,35 @@ test('Desktop downloads prefer complete stable installers and omit legacy packag
       assert.ok((await listDesktopInstallers()).every((entry) => !Object.hasOwn(entry, 'asset')))
     })
   }
+
+  const { getDesktopInstaller, getDesktopInstallers } =
+    await import('../server/utils/desktop-installers.ts?allowlist')
+  t.mock.method(globalThis, 'fetch', async () => Response.json([stable, appleSiliconOnly]))
+  assert.deepEqual(
+    (await getDesktopInstallers()).map(({ platform }) => platform),
+    ['macos-arm64'],
+  )
+  await assert.rejects(getDesktopInstaller('windows-x64'), { code: 'NOT_FOUND' })
+  process.env.CASEPACKET_DESKTOP_PLATFORMS = 'windows-x64, macos-arm64, windows-x64, unknown'
+  assert.deepEqual(
+    (await getDesktopInstallers()).map(({ platform }) => platform),
+    ['windows-x64', 'macos-arm64'],
+  )
+  assert.equal((await getDesktopInstaller('windows-x64')).platform, 'windows-x64')
+  process.env.CASEPACKET_DESKTOP_PLATFORMS = ''
+  assert.deepEqual(await getDesktopInstallers(), [])
 })
 
 test('installer preflight requires the tested CasePacket release and reachable installers', async (t) => {
   const token = process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+  const configuredPlatforms = process.env.CASEPACKET_DESKTOP_PLATFORMS
   process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  process.env.CASEPACKET_DESKTOP_PLATFORMS = 'macos-arm64,macos-x64,windows-x64,linux-x64'
   t.after(() => {
     if (token === undefined) delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
     else process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = token
+    if (configuredPlatforms === undefined) delete process.env.CASEPACKET_DESKTOP_PLATFORMS
+    else process.env.CASEPACKET_DESKTOP_PLATFORMS = configuredPlatforms
   })
   const upstream = 'https://api.github.com/repos/Envsoftio/advocate_app'
   const cdn = 'https://release-assets.githubusercontent.com/fixture/'
@@ -153,10 +178,11 @@ test('installer preflight requires the tested CasePacket release and reachable i
     probes,
     published.assets.map((asset) => String(asset.id)),
   )
-  await verifyInstallerAvailability(
-    tag,
-    installers.filter(({ platform }) => platform === 'macos-arm64'),
-  )
+  const arm64Only = installers.filter(({ platform }) => platform === 'macos-arm64')
+  await assert.rejects(verifyInstallerAvailability(tag, arm64Only), /required installers/)
+  process.env.CASEPACKET_DESKTOP_PLATFORMS = 'macos-arm64'
+  await verifyInstallerAvailability(tag, arm64Only)
+  process.env.CASEPACKET_DESKTOP_PLATFORMS = 'macos-arm64,macos-x64,windows-x64,linux-x64'
   directSize = null
   await verifyInstallerAvailability(tag, installers)
   directSize = 7

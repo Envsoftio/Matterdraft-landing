@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID, verify } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createClient } from '@libsql/client'
 import { hashPassword } from 'better-auth/crypto'
-import { desktopDownloadPlatforms } from '../lib/desktop-download-platforms.ts'
+import { enabledInstallerPlatforms } from '../server/utils/desktop-installers.ts'
 
 const [stage, origin, database, fixturePath, keyPath, stableTag, nativeFixturePath] =
   process.argv.slice(2)
@@ -117,7 +117,7 @@ async function verifyManualDownload(accountId) {
   const { installers } = await catalog.json()
   assert.deepEqual(
     installers.map(({ platform }) => platform).sort(),
-    Object.keys(desktopDownloadPlatforms).sort(),
+    enabledInstallerPlatforms().sort(),
   )
   for (const { platform, releaseTag, unsigned, version } of installers) {
     assert.equal(releaseTag, stableTag)

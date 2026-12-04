@@ -5,7 +5,7 @@ import { casePacketEnv } from '../lib/casepacket-env.mjs'
 import { isDesktopDownloadPlatform } from '../lib/desktop-download-platforms.ts'
 import {
   getDesktopInstallers,
-  requiredInstallerPlatforms,
+  enabledInstallerPlatforms,
 } from '../server/utils/desktop-installers.ts'
 import {
   openReleaseAsset,
@@ -18,9 +18,12 @@ export async function verifyInstallerAvailability(tag, installers) {
   if (!unsigned && !stableReleaseTag.test(tag))
     throw new Error('Provide the tested CasePacket release tag.')
   const platforms = new Set(installers.map((installer) => installer.platform))
+  const enabled = enabledInstallerPlatforms()
   if (
+    !enabled.length ||
+    platforms.size !== enabled.length ||
     platforms.size !== installers.length ||
-    requiredInstallerPlatforms.some((platform) => !platforms.has(platform)) ||
+    enabled.some((platform) => !platforms.has(platform)) ||
     installers.some(
       (installer) =>
         !isDesktopDownloadPlatform(installer.platform) ||

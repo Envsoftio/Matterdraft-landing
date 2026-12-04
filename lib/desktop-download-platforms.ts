@@ -10,3 +10,17 @@ export type DesktopDownloadPlatform = keyof typeof desktopDownloadPlatforms
 export function isDesktopDownloadPlatform(value: unknown): value is DesktopDownloadPlatform {
   return typeof value === 'string' && Object.hasOwn(desktopDownloadPlatforms, value)
 }
+
+export function parseDesktopDownloadPlatforms(
+  value: string | undefined,
+): DesktopDownloadPlatform[] {
+  if (value === undefined) return ['macos-arm64']
+  return [
+    ...new Set(
+      value
+        .split(',')
+        .map((platform) => platform.trim())
+        .filter(isDesktopDownloadPlatform),
+    ),
+  ]
+}

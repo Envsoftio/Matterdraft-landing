@@ -1,7 +1,7 @@
 import { isDesktopDownloadPlatform } from '../../../../lib/desktop-download-platforms'
 import { applicationFailure, applicationRoute } from '../../../utils/application-error'
 import { requireAccount } from '../../../utils/customer-account'
-import { getDesktopInstallers } from '../../../utils/desktop-installers'
+import { getDesktopInstaller } from '../../../utils/desktop-installers'
 import { readSameOriginJson } from '../../../utils/json-request'
 
 export default applicationRoute('/api/accounts/[accountId]/download', async (event) => {
@@ -11,8 +11,7 @@ export default applicationRoute('/api/accounts/[accountId]/download', async (eve
   const { platform, version, releaseTag } = await readSameOriginJson(event)
   if (!isDesktopDownloadPlatform(platform) || typeof version !== 'string') applicationFailure(422)
 
-  const installer = (await getDesktopInstallers()).find((entry) => entry.platform === platform)
-  if (!installer) applicationFailure(404)
+  const installer = await getDesktopInstaller(platform)
   if (
     version !== installer.version ||
     (installer.releaseTag && releaseTag !== installer.releaseTag)
