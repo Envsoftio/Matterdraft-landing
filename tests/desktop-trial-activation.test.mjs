@@ -29,15 +29,15 @@ test('desktop trial preserves one expiry per account across activations', async 
   await migrate(drizzle(db), { migrationsFolder: './drizzle' })
   await db.batch(
     [
-      "INSERT INTO user (id, email, name) VALUES ('owner', 'owner@example.test', 'Owner'), ('member', 'member@example.test', 'Member')",
-      "INSERT INTO customer_account (id, name, account_type, created_at) VALUES ('new', 'New', 'organisation', 1), ('existing', 'Existing', 'organisation', 1)",
-      "INSERT INTO account_membership (account_id, user_id, role, created_at) VALUES ('new', 'owner', 'owner', 1), ('existing', 'owner', 'owner', 1), ('new', 'member', 'member', 1)",
+      "INSERT INTO user (id, email, name) VALUES ('owner', 'owner@example.test', 'Owner'), ('legacy-owner', 'legacy@example.test', 'Legacy owner'), ('member', 'member@example.test', 'Member')",
+      "INSERT INTO customer_account (id, name, account_type, created_at) VALUES ('new', 'New', 'organisation', 1), ('existing', 'Existing', 'organisation', 1), ('second', 'Second', 'organisation', 1)",
+      "INSERT INTO account_membership (account_id, user_id, role, created_at) VALUES ('new', 'owner', 'owner', 1), ('existing', 'owner', 'owner', 1), ('second', 'owner', 'owner', 1), ('new', 'member', 'member', 1)",
     ],
     'write',
   )
   const earlierExpiry = Date.now() + trialDuration / 2
   await db.execute({
-    sql: "INSERT INTO licence_trial (account_id, started_by_user_id, started_at, expires_at) VALUES ('existing', 'owner', ?, ?)",
+    sql: "INSERT INTO licence_trial (account_id, started_by_user_id, started_at, expires_at) VALUES ('existing', 'legacy-owner', ?, ?)",
     args: [earlierExpiry - trialDuration, earlierExpiry],
   })
   // Existing deployments need only the account trial schema.
@@ -73,6 +73,7 @@ test('desktop trial preserves one expiry per account across activations', async 
     assert.equal(claims.installationKey, undefined)
     assert.equal(claims.expiresAt, active.expiresAt)
   }
+  assert.equal((await activate('second')).status, 'trial_ended')
   assert.equal((await activate('existing')).expiresAt, earlierExpiry)
   await db.execute(
     "UPDATE licence_trial SET expires_at = started_at + 1 WHERE account_id = 'existing'",

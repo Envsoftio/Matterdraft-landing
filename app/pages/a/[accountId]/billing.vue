@@ -227,6 +227,24 @@ onMounted(() => {
         <p v-if="problem" class="portal-error customer-message" role="alert">{{ problem }}</p>
         <p v-if="notice" class="portal-notice customer-message" role="status">{{ notice }}</p>
         <section
+          v-if="data.licenceTerm"
+          class="customer-section customer-section-first"
+          aria-labelledby="licence-term-heading"
+        >
+          <h2 id="licence-term-heading" class="title-3">Current licence</h2>
+          <p>
+            Access through
+            <NuxtTime
+              :datetime="data.licenceTerm.endsAt"
+              date-style="medium"
+              time-style="short"
+              time-zone="Asia/Kolkata"
+            />
+            IST. {{ data.licenceTerm.seatQuantity }}
+            {{ data.licenceTerm.seatQuantity === 1 ? 'seat' : 'seats' }}.
+          </p>
+        </section>
+        <section
           v-if="data.lastPayment || data.pendingPurchase"
           class="customer-section customer-section-first"
           aria-labelledby="payment-heading"
@@ -361,7 +379,7 @@ onMounted(() => {
                 </p>
               </div>
               <form
-                v-if="data.canChooseTerm && !data.pendingPurchase"
+                v-if="data.canPurchase && !data.pendingPurchase"
                 class="billing-plan-form"
                 :aria-labelledby="`plan-${plan.id}`"
                 @submit.prevent="checkout('purchase', plan)"
@@ -498,13 +516,16 @@ onMounted(() => {
               </form>
             </li>
           </ul>
-          <p v-if="data.plans.length" class="billing-availability body-6">
-            {{
-              data.checkoutEnabled
-                ? 'Razorpay test mode. Use test payment details.'
-                : 'Online purchases are currently unavailable.'
-            }}
+          <p v-if="data.checkoutEnabled && data.plans.length" class="billing-availability body-6">
+            Razorpay test mode. Use test payment details.
           </p>
+          <NuxtLink
+            v-if="!data.checkoutEnabled"
+            :to="`/a/${accountId}/tickets`"
+            class="portal-link"
+          >
+            Contact us about a licence
+          </NuxtLink>
         </section>
       </template>
     </div>

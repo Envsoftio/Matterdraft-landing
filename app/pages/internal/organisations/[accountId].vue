@@ -41,6 +41,7 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
     <div class="portal-content">
       <NuxtLink to="/internal/organisations" class="portal-link">← Organisations</NuxtLink>
       <template v-if="data">
+        <StaffLicenceTerms :account-id="accountId" />
         <section class="mt-10">
           <h2 class="font-heading text-xl font-semibold">Members</h2>
           <div class="mt-5 overflow-x-auto border-y border-casepacket-rule">

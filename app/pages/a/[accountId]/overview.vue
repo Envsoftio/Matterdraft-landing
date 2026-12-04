@@ -100,6 +100,7 @@ const workspaceLinks = computed(() => {
 
         <div class="dashboard-overview">
           <div class="dashboard-main">
+            <LicenceSeats :account-id="accountId" summary />
             <section class="dashboard-access" aria-labelledby="desktop-access-heading">
               <div class="dashboard-access-header">
                 <h2 id="desktop-access-heading" class="title-3">Desktop access</h2>

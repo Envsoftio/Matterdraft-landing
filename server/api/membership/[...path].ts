@@ -1,5 +1,6 @@
 import { applicationRoute, applicationFailure } from '../../utils/application-error'
 import { requireSamePortalOrigin } from '../../utils/portal-request-origin'
+import { endLicenceSeat } from '../../utils/licence-terms'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { client } from '../../../lib/db'
 import { sendAccountEmail } from '../../../lib/mail'
@@ -411,12 +412,13 @@ export default applicationRoute('/api/membership/[...path]', async (event) => {
           if (Number(owners.rows[0]?.n) <= 1)
             fail(409, 'This organisation needs an owner. Transfer ownership first')
         }
-        if (method === 'DELETE')
+        if (method === 'DELETE') {
+          await endLicenceSeat(tx, id, target, now)
           await tx.execute({
             sql: 'DELETE FROM account_membership WHERE account_id = ? AND user_id = ?',
             args: [id, target],
           })
-        else if (nextRole !== oldRole)
+        } else if (nextRole !== oldRole)
           await tx.execute({
             sql: 'UPDATE account_membership SET role = ? WHERE account_id = ? AND user_id = ?',
             args: [nextRole, id, target],

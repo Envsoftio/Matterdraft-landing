@@ -345,5 +345,6 @@ const assignable = computed(() =>
         </p>
       </div>
     </div>
+    <div class="portal-content"><LicenceSeats :account-id="accountId" /></div>
   </NuxtLayout>
 </template>

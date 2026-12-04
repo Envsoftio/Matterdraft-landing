@@ -7,6 +7,7 @@ import {
   index,
   uniqueIndex,
   check,
+  type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core'
 import { user } from './auth-schema'
 
@@ -239,16 +240,98 @@ export const licencePurchase = sqliteTable(
   ],
 )
 
-export const licenceTrial = sqliteTable('licence_trial', {
-  accountId: text('account_id')
-    .primaryKey()
-    .references(() => customerAccount.id),
-  startedByUserId: text('started_by_user_id')
-    .notNull()
-    .references(() => user.id),
-  startedAt: integer('started_at').notNull(),
-  expiresAt: integer('expires_at').notNull(),
-})
+export const licenceTerm = sqliteTable(
+  'licence_term',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => customerAccount.id, { onDelete: 'cascade' }),
+    seatQuantity: integer('seat_quantity').notNull(),
+    startsAt: integer('starts_at').notNull(),
+    endsAt: integer('ends_at').notNull(),
+    source: text('source', { enum: ['staff_grant', 'purchase'] }).notNull(),
+    reference: text('reference').notNull(),
+    reason: text('reason').notNull(),
+    createdByUserId: text('created_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer('created_at').notNull(),
+    supersedesId: text('supersedes_id')
+      .unique()
+      .references((): AnySQLiteColumn => licenceTerm.id),
+    purchaseId: text('purchase_id')
+      .unique()
+      .references(() => licencePurchase.id),
+    revokedAt: integer('revoked_at'),
+    revocationReason: text('revocation_reason'),
+  },
+  (table) => [
+    index('licence_term_account_period_idx').on(table.accountId, table.startsAt, table.endsAt),
+    check('licence_term_quantity_check', sql`${table.seatQuantity} BETWEEN 1 AND 100`),
+    check('licence_term_dates_check', sql`${table.endsAt} > ${table.startsAt}`),
+    check('licence_term_source_check', sql`${table.source} IN ('staff_grant','purchase')`),
+    check(
+      'licence_term_revocation_check',
+      sql`(${table.revokedAt} IS NULL) = (${table.revocationReason} IS NULL)`,
+    ),
+  ],
+)
+
+export const licenceSeatAssignment = sqliteTable(
+  'licence_seat_assignment',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => customerAccount.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id),
+    generation: integer('generation').notNull(),
+    assignedAt: integer('assigned_at').notNull(),
+    assignedByUserId: text('assigned_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    endedAt: integer('ended_at'),
+  },
+  (table) => [
+    uniqueIndex('licence_seat_current_idx')
+      .on(table.accountId, table.userId)
+      .where(sql`${table.endedAt} IS NULL`),
+    index('licence_seat_history_idx').on(table.accountId, table.userId, table.generation),
+    check('licence_seat_generation_check', sql`${table.generation} >= 1`),
+  ],
+)
+
+export const desktopLicenceRequestLimit = sqliteTable(
+  'desktop_licence_request_limit',
+  {
+    scope: text('scope', { enum: ['user', 'account'] }).notNull(),
+    subjectId: text('subject_id').notNull(),
+    windowStart: integer('window_start').notNull(),
+    requestCount: integer('request_count').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scope, table.subjectId] }),
+    check('desktop_licence_request_limit_scope_check', sql`${table.scope} IN ('user','account')`),
+  ],
+)
+
+export const licenceTrial = sqliteTable(
+  'licence_trial',
+  {
+    accountId: text('account_id')
+      .primaryKey()
+      .references(() => customerAccount.id),
+    startedByUserId: text('started_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    startedAt: integer('started_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (table) => [index('licence_trial_person_idx').on(table.startedByUserId)],
+)
 
 export const trialInstallation = sqliteTable('trial_installation', {
   accountId: text('account_id')

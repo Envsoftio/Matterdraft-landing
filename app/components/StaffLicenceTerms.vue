@@ -1,0 +1,169 @@
+<script setup lang="ts">
+import { parseApiError } from '~/utils/api-error'
+
+const props = defineProps<{ accountId: string; accountName?: string; personal?: boolean }>()
+const url = computed(
+  () => `/api/internal/licence-terms/${encodeURIComponent(props.accountId)}` as const,
+)
+const { data, error, pending, refresh } = useDashboardFetch(url)
+const action = ref<'grant' | 'revise' | 'revoke'>('grant')
+const previousId = ref('')
+const quantity = ref(1)
+const starts = ref('')
+const ends = ref('')
+const reference = ref('')
+const reason = ref('')
+const reviewing = ref(false)
+const submitting = ref(false)
+const problem = ref('')
+const notice = ref('')
+
+const terms = computed(() => data.value?.terms.filter((term) => term.revokedAt === null) ?? [])
+const previous = computed(() => terms.value.find((term) => term.id === previousId.value))
+const time = new Intl.DateTimeFormat('en-IN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Asia/Kolkata',
+})
+
+function localDate(value: number) {
+  const date = new Date(value)
+  return new Date(value - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+watch(previous, (term) => {
+  if (!term) return
+  quantity.value = term.seatQuantity
+  starts.value = localDate(term.startsAt)
+  ends.value = localDate(term.endsAt)
+  reference.value = term.reference
+})
+
+function preview() {
+  problem.value = ''
+  if (
+    action.value !== 'revoke' &&
+    new Date(ends.value).getTime() <= new Date(starts.value).getTime()
+  ) {
+    problem.value = 'The end date must be after the start date.'
+    return
+  }
+  reviewing.value = true
+}
+
+async function submit() {
+  if (submitting.value) return
+  submitting.value = true
+  problem.value = ''
+  notice.value = ''
+  try {
+    await $fetch(url.value, {
+      method: 'POST',
+      body: {
+        action: action.value,
+        previousId: previousId.value,
+        seatQuantity: props.personal ? 1 : Number(quantity.value),
+        startsAt: new Date(starts.value).getTime(),
+        endsAt: new Date(ends.value).getTime(),
+        reference: reference.value,
+        reason: reason.value,
+      },
+    })
+    reviewing.value = false
+    notice.value = action.value === 'revoke' ? 'Licence revoked.' : 'Licence term saved.'
+    action.value = 'grant'
+    previousId.value = ''
+    reason.value = ''
+    await refresh()
+  } catch (error) {
+    problem.value = parseApiError(error).text
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="mt-8 border border-casepacket-rule p-4 sm:p-6">
+    <h3 class="title-3">
+      {{ accountName ? `Licence terms for ${accountName}` : 'Licence terms' }}
+    </h3>
+    <p v-if="error" class="portal-error mt-3" role="alert">{{ parseApiError(error).text }}</p>
+    <p v-else-if="pending && !data" role="status" class="mt-3 text-sm">Loading licence terms…</p>
+    <template v-else-if="data">
+      <p v-if="!data.terms.length" class="mt-3 text-sm">No licence terms recorded.</p>
+      <ul v-else class="mt-3 divide-y divide-casepacket-rule">
+        <li v-for="term in data.terms" :key="term.id" class="py-2 text-sm">
+          {{ term.seatQuantity }} {{ term.seatQuantity === 1 ? 'seat' : 'seats' }} ·
+          {{ time.format(term.startsAt) }} to {{ time.format(term.endsAt) }} IST
+          <span v-if="term.revokedAt"> · Revoked</span>
+        </li>
+      </ul>
+      <form v-if="!reviewing" class="mt-4 grid gap-3 sm:max-w-sm" @submit.prevent="preview">
+        <label class="grid gap-1 text-sm"
+          >Action
+          <select v-model="action">
+            <option value="grant">Grant a term</option>
+            <option v-if="terms.length" value="revise">Change dates or seats</option>
+            <option v-if="terms.length" value="revoke">Revoke a term</option>
+          </select>
+        </label>
+        <label v-if="action !== 'grant'" class="grid gap-1 text-sm"
+          >Term
+          <select v-model="previousId" required>
+            <option disabled value="">Select a term</option>
+            <option v-for="term in terms" :key="term.id" :value="term.id">
+              {{ time.format(term.startsAt) }} · {{ term.seatQuantity }} seats
+            </option>
+          </select>
+        </label>
+        <template v-if="action !== 'revoke'">
+          <label v-if="!personal" class="grid gap-1 text-sm"
+            >Seats <input v-model="quantity" type="number" min="1" max="100" required
+          /></label>
+          <label class="grid gap-1 text-sm"
+            >Start in your device time zone <input v-model="starts" type="datetime-local" required
+          /></label>
+          <label class="grid gap-1 text-sm"
+            >End in your device time zone <input v-model="ends" type="datetime-local" required
+          /></label>
+          <label class="grid gap-1 text-sm"
+            >Reference <input v-model="reference" maxlength="80" required
+          /></label>
+        </template>
+        <label class="grid gap-1 text-sm"
+          >Reason <input v-model="reason" minlength="3" maxlength="500" required
+        /></label>
+        <button type="submit" class="portal-button-secondary justify-self-start">
+          Review change
+        </button>
+      </form>
+      <div v-else class="mt-4 border border-casepacket-rule p-4 text-sm">
+        <p v-if="action === 'revoke' && previous">
+          Revoke the term with {{ previous.seatQuantity }} seats ending
+          {{ time.format(previous.endsAt) }} IST.
+        </p>
+        <p v-else>
+          {{ personal ? 1 : quantity }} seats from {{ time.format(new Date(starts)) }} to
+          {{ time.format(new Date(ends)) }} IST.
+        </p>
+        <p class="mt-2 break-words">{{ reason }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="portal-button-secondary"
+            :disabled="submitting"
+            @click="reviewing = false"
+          >
+            Edit
+          </button>
+          <button type="button" class="portal-button" :disabled="submitting" @click="submit">
+            Confirm {{ action === 'revoke' ? 'revocation' : 'licence term' }}
+          </button>
+        </div>
+      </div>
+      <p v-if="problem" class="portal-error mt-3" role="alert">{{ problem }}</p>
+      <p v-if="notice" class="portal-notice mt-3" role="status">{{ notice }}</p>
+    </template>
+  </section>
+</template>

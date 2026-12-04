@@ -1,0 +1,314 @@
+import { randomUUID } from 'node:crypto'
+import type { Client, Row, Transaction } from '@libsql/client'
+import { applicationFailure } from './application-error.ts'
+
+type Database = Pick<Client | Transaction, 'execute'>
+
+const unsuperseded =
+  'NOT EXISTS (SELECT 1 FROM licence_term revision WHERE revision.supersedes_id=t.id)'
+const current = `t.revoked_at IS NULL AND t.starts_at<=?2 AND t.ends_at>?2 AND ${unsuperseded}`
+
+function view(row: Row) {
+  return {
+    id: String(row.id),
+    seatQuantity: Number(row.seat_quantity),
+    startsAt: Number(row.starts_at),
+    endsAt: Number(row.ends_at),
+    source: String(row.source),
+    reference: String(row.reference),
+    reason: String(row.reason),
+    revokedAt: row.revoked_at === null ? null : Number(row.revoked_at),
+  }
+}
+
+export async function currentLicenceTerm(db: Database, accountId: string, now = Date.now()) {
+  const {
+    rows: [row],
+  } = await db.execute({
+    sql: `SELECT t.* FROM licence_term t WHERE t.account_id=?1 AND ${current}
+      ORDER BY t.starts_at DESC,t.created_at DESC,t.id DESC LIMIT 1`,
+    args: [accountId, now],
+  })
+  return row ? view(row) : null
+}
+
+export async function listLicenceTerms(db: Database, accountId: string) {
+  const { rows } = await db.execute({
+    sql: `SELECT t.* FROM licence_term t WHERE t.account_id=? AND ${unsuperseded}
+      ORDER BY t.starts_at DESC,t.created_at DESC,t.id DESC LIMIT 50`,
+    args: [accountId],
+  })
+  return rows.map(view)
+}
+
+export function verifiedPurchaseTerm(purchaseId: string) {
+  return {
+    sql: `INSERT INTO licence_term
+        (id,account_id,seat_quantity,starts_at,ends_at,source,reference,reason,created_by_user_id,created_at,purchase_id)
+      SELECT 'purchase:'||id,account_id,quantity,paid_from,paid_through,'purchase',id,'Verified purchase',buyer_id,paid_from,id
+      FROM licence_purchase WHERE id=? AND status='paid' AND paid_through>paid_from
+      ON CONFLICT(purchase_id) DO NOTHING`,
+    args: [purchaseId],
+  }
+}
+
+async function audit(
+  db: Database,
+  accountId: string,
+  actorId: string,
+  eventType: string,
+  subjectType: string,
+  id: string,
+  detail: object,
+  now: number,
+) {
+  await db.execute({
+    sql: `INSERT INTO audit_event (id,account_id,actor_user_id,event_type,subject_type,subject_id,event_detail,created_at)
+      VALUES (?,?,?,?,?,?,?,?)`,
+    args: [
+      randomUUID(),
+      accountId,
+      actorId,
+      eventType,
+      subjectType,
+      id,
+      JSON.stringify(detail),
+      now,
+    ],
+  })
+}
+
+export async function changeLicenceTerm(
+  db: Client,
+  accountId: string,
+  actorId: string,
+  input: Record<string, unknown>,
+  now = Date.now(),
+) {
+  const { action, previousId, seatQuantity, startsAt, endsAt, reference, reason } = input
+  const revoking = action === 'revoke'
+  if (
+    !['grant', 'revise', 'revoke'].includes(String(action)) ||
+    typeof reason !== 'string' ||
+    reason.trim().length < 3 ||
+    reason.length > 500 ||
+    (action !== 'grant' &&
+      (typeof previousId !== 'string' || !previousId || previousId.length > 128))
+  )
+    applicationFailure(422)
+  if (
+    !revoking &&
+    (typeof seatQuantity !== 'number' ||
+      !Number.isInteger(seatQuantity) ||
+      seatQuantity < 1 ||
+      seatQuantity > 100 ||
+      typeof startsAt !== 'number' ||
+      !Number.isSafeInteger(startsAt) ||
+      startsAt < 0 ||
+      typeof endsAt !== 'number' ||
+      !Number.isSafeInteger(endsAt) ||
+      endsAt <= Math.max(startsAt, now) ||
+      endsAt > Date.UTC(2100, 0, 1) ||
+      typeof reference !== 'string' ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9 ._/-]{0,79}$/.test(reference))
+  )
+    applicationFailure(422)
+  const tx = await db.transaction('write')
+  try {
+    const {
+      rows: [account],
+    } = await tx.execute({
+      sql: 'SELECT account_type FROM customer_account WHERE id=?',
+      args: [accountId],
+    })
+    if (!account) applicationFailure(404)
+    let previous: Row | undefined
+    if (action !== 'grant') {
+      const { rows } = await tx.execute({
+        sql: `SELECT t.* FROM licence_term t WHERE t.account_id=? AND t.id=? AND t.revoked_at IS NULL AND ${unsuperseded}`,
+        args: [accountId, String(previousId)],
+      })
+      previous = rows[0]
+      if (!previous) applicationFailure(409)
+    }
+    const quantity = revoking ? Number(previous!.seat_quantity) : Number(seatQuantity)
+    const start = revoking ? Number(previous!.starts_at) : Number(startsAt)
+    const end = revoking ? Number(previous!.ends_at) : Number(endsAt)
+    if (account.account_type === 'personal' && quantity !== 1) applicationFailure(422)
+    if (!revoking) {
+      const {
+        rows: [collision],
+      } = await tx.execute({
+        sql: `SELECT 1 FROM licence_term t WHERE t.account_id=? AND t.id!=? AND t.revoked_at IS NULL
+          AND t.starts_at<? AND t.ends_at>? AND ${unsuperseded} LIMIT 1`,
+        args: [accountId, String(previous?.id ?? ''), end, start],
+      })
+      if (collision) applicationFailure(409)
+      const {
+        rows: [usage],
+      } = await tx.execute({
+        sql: 'SELECT COUNT(*) AS assigned FROM licence_seat_assignment WHERE account_id=? AND ended_at IS NULL',
+        args: [accountId],
+      })
+      if (Number(usage?.assigned) > quantity) applicationFailure(409)
+    }
+    const id = randomUUID()
+    await tx.execute({
+      sql: `INSERT INTO licence_term
+        (id,account_id,seat_quantity,starts_at,ends_at,source,reference,reason,created_by_user_id,created_at,supersedes_id,revoked_at,revocation_reason)
+        VALUES (?,?,?,?,?,'staff_grant',?,?,?,?,?,?,?)`,
+      args: [
+        id,
+        accountId,
+        quantity,
+        start,
+        end,
+        revoking ? String(previous!.reference) : String(reference),
+        reason.trim(),
+        actorId,
+        now,
+        previous?.id ?? null,
+        revoking ? now : null,
+        revoking ? reason.trim() : null,
+      ],
+    })
+    await audit(
+      tx,
+      accountId,
+      actorId,
+      `licence_term.${action}`,
+      'licence_term',
+      id,
+      {
+        previousId: previous?.id ?? null,
+        seatQuantity: quantity,
+        startsAt: start,
+        endsAt: end,
+        reason: reason.trim(),
+      },
+      now,
+    )
+    await tx.commit()
+    return { id }
+  } finally {
+    tx.close()
+  }
+}
+
+export async function endLicenceSeat(db: Database, accountId: string, userId: string, now: number) {
+  return db.execute({
+    sql: `UPDATE licence_seat_assignment SET ended_at=?,generation=generation+1
+      WHERE account_id=? AND user_id=? AND ended_at IS NULL`,
+    args: [now, accountId, userId],
+  })
+}
+
+export async function activeLicenceSeat(db: Database, accountId: string, userId: string) {
+  const {
+    rows: [row],
+  } = await db.execute({
+    sql: `SELECT * FROM licence_seat_assignment WHERE account_id=? AND user_id=? AND ended_at IS NULL`,
+    args: [accountId, userId],
+  })
+  return row ? { id: String(row.id), generation: Number(row.generation) } : null
+}
+
+export async function assignLicenceSeat(
+  db: Database,
+  accountId: string,
+  userId: string,
+  actorId: string,
+  capacity: number,
+  now: number,
+) {
+  const id = randomUUID()
+  const result = await db.execute({
+    sql: `INSERT INTO licence_seat_assignment (id,account_id,user_id,generation,assigned_at,assigned_by_user_id)
+      SELECT ?1,?2,?3,COALESCE((SELECT MAX(generation) FROM licence_seat_assignment WHERE account_id=?2 AND user_id=?3),0)+1,?4,?5
+      WHERE EXISTS (SELECT 1 FROM account_membership WHERE account_id=?2 AND user_id=?3)
+        AND (SELECT COUNT(*) FROM licence_seat_assignment WHERE account_id=?2 AND ended_at IS NULL) < ?6
+        AND NOT EXISTS (SELECT 1 FROM licence_seat_assignment WHERE account_id=?2 AND user_id=?3 AND ended_at IS NULL)`,
+    args: [id, accountId, userId, now, actorId, capacity],
+  })
+  return result.rowsAffected === 1 ? id : null
+}
+
+export async function changeOrganisationSeat(
+  db: Client,
+  accountId: string,
+  actorId: string,
+  input: Record<string, unknown>,
+  now = Date.now(),
+) {
+  const { action, userId, previousUserId } = input
+  if (
+    !['assign', 'reassign', 'revoke'].includes(String(action)) ||
+    typeof userId !== 'string' ||
+    !userId ||
+    userId.length > 128 ||
+    (action === 'reassign' && (typeof previousUserId !== 'string' || previousUserId === userId))
+  )
+    applicationFailure(422)
+  const tx = await db.transaction('write')
+  try {
+    const permission = await tx.execute({
+      sql: `SELECT 1 FROM account_membership m JOIN customer_account a ON a.id=m.account_id
+        WHERE m.account_id=? AND m.user_id=? AND m.role IN ('owner','admin') AND a.account_type='organisation'`,
+      args: [accountId, actorId],
+    })
+    if (!permission.rows.length) applicationFailure(403)
+    if (action === 'revoke' || action === 'reassign') {
+      const ended = await endLicenceSeat(
+        tx,
+        accountId,
+        action === 'revoke' ? userId : String(previousUserId),
+        now,
+      )
+      if (ended.rowsAffected !== 1) applicationFailure(409)
+    }
+    if (action !== 'revoke') {
+      const term = await currentLicenceTerm(tx, accountId, now)
+      if (
+        !term ||
+        !(await assignLicenceSeat(tx, accountId, userId, actorId, term.seatQuantity, now))
+      )
+        applicationFailure(409)
+    }
+    await audit(
+      tx,
+      accountId,
+      actorId,
+      `licence_seat.${action}`,
+      'user',
+      userId,
+      { previousUserId: action === 'reassign' ? previousUserId : null },
+      now,
+    )
+    await tx.commit()
+    return { updated: true }
+  } finally {
+    tx.close()
+  }
+}
+
+export async function readLicenceSeats(
+  db: Database,
+  accountId: string,
+  userId: string,
+  canManage: boolean,
+) {
+  const { rows } = await db.execute({
+    sql: `SELECT m.user_id,u.name,m.role,s.id AS assignment_id,s.assigned_at
+      FROM account_membership m JOIN user u ON u.id=m.user_id
+      LEFT JOIN licence_seat_assignment s ON s.account_id=m.account_id AND s.user_id=m.user_id AND s.ended_at IS NULL
+      WHERE m.account_id=? AND (? OR m.user_id=?) ORDER BY u.name,m.user_id`,
+    args: [accountId, Number(canManage), userId],
+  })
+  return rows.map((row) => ({
+    userId: String(row.user_id),
+    name: String(row.name),
+    role: String(row.role),
+    assigned: row.assignment_id !== null,
+    assignedAt: row.assigned_at === null ? null : Number(row.assigned_at),
+  }))
+}

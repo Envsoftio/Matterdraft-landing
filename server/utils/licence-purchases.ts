@@ -4,6 +4,7 @@ import { maximumAccessMonths, prepaidPrice } from '../../shared/utils/prepaid-pr
 import { applicationFailure } from './application-error.ts'
 import { eligibleCouponOffer, normalizeCouponCode } from './coupon-offers.ts'
 import { prepaidDiscountForTerm } from './prepaid-discounts.ts'
+import { currentLicenceTerm, verifiedPurchaseTerm } from './licence-terms.ts'
 import {
   checkoutEnabled,
   createPaymentLink,
@@ -164,6 +165,7 @@ export async function reservePurchase(
   const tx = await db.transaction('write')
   try {
     const now = Date.now()
+    if (await currentLicenceTerm(tx, accountId, now)) applicationFailure(409)
     const { planId, revision, quantity, accessMonths, planName, unitPrice, quote, appliedOffer } =
       await pricePurchase(tx, accountId, buyerId, input, now)
     if (
@@ -275,6 +277,7 @@ async function reconcileLink(db: Client, row: Row, link: PaymentLink) {
             Date.now(),
           ],
         },
+        verifiedPurchaseTerm(id),
       ],
       'write',
     )

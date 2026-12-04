@@ -4,7 +4,7 @@ import { applicationFailure } from './application-error.ts'
 import { licenceTrialsEnabled, trialDuration } from './licence-trials.ts'
 import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 
-function signingKey() {
+export function signingKey() {
   const keyId = casePacketEnv('DESKTOP_TRIAL_SIGNING_KEY_ID')
   const pem = casePacketEnv('DESKTOP_TRIAL_SIGNING_KEY')
   if (!keyId || !/^[A-Za-z0-9_-]{1,64}$/.test(keyId) || !pem) applicationFailure(503)
@@ -15,6 +15,21 @@ function signingKey() {
     // Report configuration failures without exposing key material.
   }
   applicationFailure(503)
+}
+
+export function signDesktopGrant(key: ReturnType<typeof signingKey>, typ: string, payload: object) {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const header = encode({ alg: 'EdDSA', typ, kid: key.keyId })
+  const input = `${header}.${encode(payload)}`
+  return `${input}.${sign(null, Buffer.from(input), key.privateKey).toString('base64url')}`
+}
+
+export async function trialAlreadyUsed(db: Pick<Client, 'execute'>, userId: string) {
+  const { rows } = await db.execute({
+    sql: 'SELECT 1 FROM licence_trial WHERE started_by_user_id=? LIMIT 1',
+    args: [userId],
+  })
+  return rows.length > 0
 }
 
 export async function activateDesktopTrial(db: Client, accountId: string, userId: string) {
@@ -39,6 +54,10 @@ export async function activateDesktopTrial(db: Client, accountId: string, userId
       return { status: 'trial_ended' as const, expiresAt, serverTime: now }
     }
     if (!trial) {
+      if (await trialAlreadyUsed(tx, userId)) {
+        await tx.commit()
+        return { status: 'trial_ended' as const, expiresAt: now, serverTime: now }
+      }
       if (!licenceTrialsEnabled()) applicationFailure(503)
       await tx.execute({
         sql: 'INSERT INTO licence_trial (account_id, started_by_user_id, started_at, expires_at) VALUES (?, ?, ?, ?)',
@@ -50,9 +69,7 @@ export async function activateDesktopTrial(db: Client, accountId: string, userId
         args: [randomUUID(), accountId, userId, accountId, JSON.stringify({ expiresAt }), now],
       })
     }
-    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
-    const header = encode({ alg: 'EdDSA', typ: 'casepacket-trial+jwt', kid: key.keyId })
-    const payload = encode({
+    const grant = signDesktopGrant(key, 'casepacket-trial+jwt', {
       iss: 'casepacket-licensing',
       aud: 'casepacket-desktop',
       sub: userId,
@@ -62,8 +79,6 @@ export async function activateDesktopTrial(db: Client, accountId: string, userId
       expiresAt,
       version: 3,
     })
-    const input = `${header}.${payload}`
-    const grant = `${input}.${sign(null, Buffer.from(input), key.privateKey).toString('base64url')}`
     await tx.commit()
     return { status: 'active' as const, grant, expiresAt, serverTime: now }
   } catch (error) {
