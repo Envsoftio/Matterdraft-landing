@@ -5,6 +5,7 @@ import { applicationFailure } from './application-error.ts'
 import { signDesktopGrant, signingKey, trialAlreadyUsed } from './desktop-trial-activation.ts'
 import { activeLicenceSeat, assignLicenceSeat, currentLicenceTerm } from './licence-terms.ts'
 import { licenceTrialsEnabled, trialDuration } from './licence-trials.ts'
+import { registerComputer, verifyComputerChallenge } from './licence-computers.ts'
 
 const dayMs = 24 * 60 * 60 * 1000
 
@@ -33,6 +34,7 @@ export async function issueDesktopLicence(
   accountId: string,
   userId: string,
   action: 'activate' | 'refresh',
+  computer: unknown,
   now = Date.now(),
 ) {
   const tx = await db.transaction('write')
@@ -54,12 +56,14 @@ export async function issueDesktopLicence(
       applicationFailure(429)
     }
 
+    const proof = await verifyComputerChallenge(tx, accountId, userId, computer, now)
     const term = await currentLicenceTerm(tx, accountId, now)
     let deadline: number
+    let assignmentId: string | undefined
     let assignmentGeneration: number | undefined
     let kind: 'trial' | 'licence'
     const refuse = async (
-      status: 'no_seat' | 'assignment_removed' | 'term_ended' | 'trial_ended',
+      status: 'no_seat' | 'assignment_removed' | 'term_ended' | 'trial_ended' | 'computer_limit',
     ) => {
       await tx.commit()
       return { status, serverTime: now }
@@ -86,6 +90,7 @@ export async function issueDesktopLicence(
         return await refuse(history.rows.length ? 'assignment_removed' : 'no_seat')
       }
       kind = 'licence'
+      assignmentId = seat.id
       assignmentGeneration = seat.generation
       deadline = Math.min(now + offlineDays() * dayMs, term.endsAt)
     } else {
@@ -132,6 +137,16 @@ export async function issueDesktopLicence(
     const exp = Math.floor(deadline / 1000)
     if (exp <= iat) return await refuse(kind === 'trial' ? 'trial_ended' : 'term_ended')
     const refreshAfter = Math.max(iat, Math.min(iat + 86400, exp - 3 * 86400))
+    const registration = await registerComputer(
+      tx,
+      accountId,
+      userId,
+      assignmentId,
+      proof,
+      now,
+      refreshAfter * 1000,
+    )
+    if (!registration) return await refuse('computer_limit')
     const grant = signDesktopGrant(signingKey(), 'casepacket-licence+jwt', {
       iss: 'casepacket-licensing',
       aud: 'casepacket-desktop',
@@ -144,10 +159,17 @@ export async function issueDesktopLicence(
       exp,
       refreshAfter,
       assignmentGeneration,
+      installationKey: proof.thumbprint,
       version: 4,
     })
     await tx.commit()
-    return { status: 'active' as const, grant, expiresAt: exp * 1000, serverTime: now }
+    return {
+      status: 'active' as const,
+      grant,
+      expiresAt: exp * 1000,
+      serverTime: now,
+      computerAdded: registration.added,
+    }
   } finally {
     tx.close()
   }

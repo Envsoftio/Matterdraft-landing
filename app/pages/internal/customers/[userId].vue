@@ -86,13 +86,18 @@ const { data, error, refresh, pending } = useDashboardFetch<Detail>(
             </p>
           </div>
         </section>
-        <StaffLicenceTerms
-          v-for="membership in data.memberships"
-          :key="membership.accountId"
-          :account-id="membership.accountId"
-          :account-name="membership.accountName"
-          :personal="membership.accountType === 'personal'"
-        />
+        <div v-for="membership in data.memberships" :key="membership.accountId">
+          <StaffLicenceTerms
+            :account-id="membership.accountId"
+            :account-name="membership.accountName"
+            :personal="membership.accountType === 'personal'"
+          />
+          <ComputersPanel
+            v-if="membership.accountType === 'personal'"
+            :account-id="membership.accountId"
+            staff
+          />
+        </div>
       </template>
       <div v-else-if="error" role="alert" class="mt-8">
         <p class="mt-3 text-casepacket-muted">{{ parseApiError(error).text }}</p>

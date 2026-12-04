@@ -304,6 +304,87 @@ export const licenceSeatAssignment = sqliteTable(
   ],
 )
 
+export const licenceComputer = sqliteTable(
+  'licence_computer',
+  {
+    id: text('id').primaryKey(),
+    scopeId: text('scope_id').notNull(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => customerAccount.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id),
+    assignmentId: text('assignment_id').references(() => licenceSeatAssignment.id),
+    grantKind: text('grant_kind', { enum: ['trial', 'licence'] }).notNull(),
+    publicKey: text('public_key').notNull(),
+    algorithm: text('algorithm').notNull(),
+    keyThumbprint: text('key_thumbprint').notNull(),
+    platform: text('platform').notNull(),
+    label: text('label').notNull(),
+    registeredAt: integer('registered_at').notNull(),
+    lastVerifiedAt: integer('last_verified_at').notNull(),
+    nextCheckAt: integer('next_check_at').notNull(),
+    isReplacement: integer('is_replacement', { mode: 'boolean' }).notNull().default(false),
+    generation: integer('generation').notNull().default(1),
+    removedAt: integer('removed_at'),
+    removalReason: text('removal_reason'),
+  },
+  (table) => [
+    uniqueIndex('licence_computer_scope_key_idx').on(table.scopeId, table.keyThumbprint),
+    index('licence_computer_account_idx').on(table.accountId, table.userId, table.registeredAt),
+    check('licence_computer_kind_check', sql`${table.grantKind} IN ('trial','licence')`),
+  ],
+)
+
+export const licenceComputerChallenge = sqliteTable(
+  'licence_computer_challenge',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => customerAccount.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    nonce: text('nonce').notNull(),
+    publicKey: text('public_key').notNull(),
+    platform: text('platform').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    usedAt: integer('used_at'),
+  },
+  (table) => [
+    index('licence_computer_challenge_expiry_idx').on(table.expiresAt),
+    index('licence_computer_challenge_account_idx').on(table.accountId, table.userId),
+  ],
+)
+
+export const licenceComputerReplacementApproval = sqliteTable(
+  'licence_computer_replacement_approval',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => customerAccount.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    approvedByUserId: text('approved_by_user_id')
+      .notNull()
+      .references(() => user.id),
+    reason: text('reason').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    usedAt: integer('used_at'),
+  },
+  (table) => [
+    index('licence_computer_replacement_account_idx').on(
+      table.accountId,
+      table.userId,
+      table.expiresAt,
+    ),
+  ],
+)
+
 export const desktopLicenceRequestLimit = sqliteTable(
   'desktop_licence_request_limit',
   {

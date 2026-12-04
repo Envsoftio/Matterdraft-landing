@@ -5,11 +5,21 @@ import Handlebars from 'handlebars'
 import nodemailer from 'nodemailer'
 
 type AccountEmail =
-  | { kind: 'verification' | 'password-reset' | 'welcome' }
+  | { kind: 'verification' | 'password-reset' | 'welcome' | 'computer-added' }
   | { kind: 'invitation' | 'ownership-transfer'; organisationName: string }
 
 function accountEmailContent(email: AccountEmail) {
   switch (email.kind) {
+    case 'computer-added':
+      return {
+        subject: 'A computer was added to CasePacket',
+        preheader: 'Review computers with access to your workspace.',
+        heading: 'New CasePacket computer',
+        message: 'Your account registered a computer for desktop access.',
+        action: 'Review computers',
+        footer:
+          'If you don’t recognise this computer, remove it from your workspace and contact support.',
+      }
     case 'verification':
       return {
         subject: 'Verify your CasePacket email',

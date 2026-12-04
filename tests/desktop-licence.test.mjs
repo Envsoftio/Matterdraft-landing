@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { generateKeyPairSync, verify } from 'node:crypto'
+import { generateKeyPairSync, sign, verify } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +8,12 @@ import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import { migrate } from 'drizzle-orm/libsql/migrator'
 import { issueDesktopLicence } from '../server/utils/desktop-licence.ts'
+import {
+  createComputerChallenge,
+  listComputers,
+  removeComputer,
+  approveComputerReplacement,
+} from '../server/utils/licence-computers.ts'
 import {
   changeLicenceTerm,
   changeOrganisationSeat,
@@ -73,13 +79,39 @@ async function fixture(t, file = false) {
     )
     return JSON.parse(Buffer.from(payload, 'base64url'))
   }
-  return { db, url, claims }
+  const machine = generateKeyPairSync('ed25519')
+  async function proof(accountId, userId, at, computer = machine, database = db) {
+    const { x } = computer.publicKey.export({ format: 'jwk' })
+    const challenge = await createComputerChallenge(
+      database,
+      accountId,
+      userId,
+      { publicKey: x, platform: 'macos-arm64' },
+      at,
+    )
+    return {
+      challengeId: challenge.challengeId,
+      signature: sign(null, Buffer.from(challenge.payload), computer.privateKey).toString(
+        'base64url',
+      ),
+    }
+  }
+  const issue = async (accountId, userId, action, at, computer = machine, database = db) =>
+    issueDesktopLicence(
+      database,
+      accountId,
+      userId,
+      action,
+      await proof(accountId, userId, at, computer, database),
+      at,
+    )
+  return { db, url, claims, issue, proof }
 }
 
 test('staff-granted personal licence has an automatic seat and a bounded signed deadline', async (t) => {
-  const { db, claims } = await fixture(t)
+  const { db, claims, issue } = await fixture(t)
   const { id } = await changeLicenceTerm(db, 'personal', 'staff', term, now)
-  const result = await issueDesktopLicence(db, 'personal', 'owner', 'refresh', now)
+  const result = await issue('personal', 'owner', 'refresh', now)
   assert.equal(result.status, 'active')
   assert.equal(result.expiresAt, now + 14 * oneDay)
   const signed = claims(result.grant)
@@ -94,10 +126,7 @@ test('staff-granted personal licence has an automatic seat and a bounded signed 
     { ...term, action: 'revise', previousId: id, endsAt: now + oneDay },
     now,
   )
-  assert.equal(
-    (await issueDesktopLicence(db, 'personal', 'owner', 'refresh', now)).expiresAt,
-    now + oneDay,
-  )
+  assert.equal((await issue('personal', 'owner', 'refresh', now)).expiresAt, now + oneDay)
   assert.equal(await currentLicenceTerm(db, 'personal', now + oneDay), null)
   await changeLicenceTerm(
     db,
@@ -106,10 +135,7 @@ test('staff-granted personal licence has an automatic seat and a bounded signed 
     { action: 'revoke', previousId: shorter.id, reason: 'Synthetic revocation' },
     now,
   )
-  assert.equal(
-    (await issueDesktopLicence(db, 'personal', 'owner', 'refresh', now)).status,
-    'term_ended',
-  )
+  assert.equal((await issue('personal', 'owner', 'refresh', now)).status, 'term_ended')
   assert.equal(
     (await db.execute("SELECT COUNT(*) AS n FROM licence_term WHERE account_id='personal'")).rows[0]
       .n,
@@ -118,11 +144,11 @@ test('staff-granted personal licence has an automatic seat and a bounded signed 
 })
 
 test('only one member can take the last seat, and reassignment and removal end refresh', async (t) => {
-  const { db, url, claims } = await fixture(t, true)
+  const { db, url, claims, issue, proof } = await fixture(t, true)
   const other = createClient({ url })
   t.after(() => other.close())
   await changeLicenceTerm(db, 'firm', 'staff', term, now)
-  assert.equal((await issueDesktopLicence(db, 'firm', 'a', 'refresh', now)).status, 'no_seat')
+  assert.equal((await issue('firm', 'a', 'refresh', now)).status, 'no_seat')
   await assert.rejects(
     changeOrganisationSeat(db, 'firm', 'billing', { action: 'assign', userId: 'a' }, now),
     { code: 'ACCESS_DENIED' },
@@ -134,11 +160,7 @@ test('only one member can take the last seat, and reassignment and removal end r
   assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1)
   const holder = outcomes[0].status === 'fulfilled' ? 'a' : 'b'
   const next = holder === 'a' ? 'b' : 'a'
-  assert.equal(
-    claims((await issueDesktopLicence(db, 'firm', holder, 'refresh', now)).grant)
-      .assignmentGeneration,
-    1,
-  )
+  assert.equal(claims((await issue('firm', holder, 'refresh', now)).grant).assignmentGeneration, 1)
   await changeOrganisationSeat(
     db,
     'firm',
@@ -146,10 +168,7 @@ test('only one member can take the last seat, and reassignment and removal end r
     { action: 'reassign', userId: next, previousUserId: holder },
     now + 1,
   )
-  assert.equal(
-    (await issueDesktopLicence(db, 'firm', holder, 'refresh', now + 1)).status,
-    'assignment_removed',
-  )
+  assert.equal((await issue('firm', holder, 'refresh', now + 1)).status, 'assignment_removed')
   await changeOrganisationSeat(
     db,
     'firm',
@@ -158,10 +177,10 @@ test('only one member can take the last seat, and reassignment and removal end r
     now + 2,
   )
   assert.equal(
-    claims((await issueDesktopLicence(db, 'firm', holder, 'refresh', now + 3)).grant)
-      .assignmentGeneration,
+    claims((await issue('firm', holder, 'refresh', now + 3)).grant).assignmentGeneration,
     3,
   )
+  const pendingProof = await proof('firm', holder, now + 4)
   const tx = await db.transaction('write')
   try {
     await endLicenceSeat(tx, 'firm', holder, now + 4)
@@ -173,22 +192,103 @@ test('only one member can take the last seat, and reassignment and removal end r
   } finally {
     tx.close()
   }
-  await assert.rejects(issueDesktopLicence(db, 'firm', holder, 'refresh', now + 5), {
+  await assert.rejects(issueDesktopLicence(db, 'firm', holder, 'refresh', pendingProof, now + 5), {
     code: 'ACCESS_DENIED',
   })
 })
 
 test('a v4 trial can be refreshed but a second trial for the same person is refused', async (t) => {
-  const { db, claims } = await fixture(t)
-  const first = await issueDesktopLicence(db, 'personal', 'owner', 'activate', now)
+  const { db, claims, issue } = await fixture(t)
+  const first = await issue('personal', 'owner', 'activate', now)
   assert.equal(claims(first.grant).kind, 'trial')
   assert.equal(first.expiresAt, now + 7 * oneDay)
   assert.equal(
-    (await issueDesktopLicence(db, 'personal', 'owner', 'refresh', now + oneDay)).expiresAt,
+    (await issue('personal', 'owner', 'refresh', now + oneDay)).expiresAt,
     first.expiresAt,
   )
+  assert.equal((await issue('extra', 'owner', 'activate', now + 1000)).status, 'trial_ended')
+})
+
+test('a computer challenge rejects a forged signature, a replay, and expiry', async (t) => {
+  const { db, proof } = await fixture(t)
+  await changeLicenceTerm(db, 'personal', 'staff', term, now)
+  const challenge = await proof('personal', 'owner', now)
+  const bad = { ...challenge, signature: Buffer.alloc(64).toString('base64url') }
+  await assert.rejects(issueDesktopLicence(db, 'personal', 'owner', 'refresh', bad, now), {
+    code: 'ACCESS_DENIED',
+  })
   assert.equal(
-    (await issueDesktopLicence(db, 'extra', 'owner', 'activate', now + 1000)).status,
-    'trial_ended',
+    (await issueDesktopLicence(db, 'personal', 'owner', 'refresh', challenge, now)).status,
+    'active',
   )
+  await assert.rejects(issueDesktopLicence(db, 'personal', 'owner', 'refresh', challenge, now), {
+    code: 'ACCESS_DENIED',
+  })
+  const expired = await proof('personal', 'owner', now)
+  await assert.rejects(
+    issueDesktopLicence(db, 'personal', 'owner', 'refresh', expired, now + 5 * 60_000),
+    { code: 'ACCESS_DENIED' },
+  )
+})
+
+test('a paid holder can register two computers and only one can take the last slot', async (t) => {
+  const { db, url, issue, proof, claims } = await fixture(t, true)
+  const other = createClient({ url })
+  t.after(() => other.close())
+  await changeLicenceTerm(db, 'personal', 'staff', term, now)
+  const devices = Array.from({ length: 3 }, () => generateKeyPairSync('ed25519'))
+  const first = await issue('personal', 'owner', 'refresh', now, devices[0])
+  assert.equal(claims(first.grant).installationKey.length, 43)
+  const second = await proof('personal', 'owner', now, devices[1])
+  const third = await proof('personal', 'owner', now, devices[2])
+  const results = await Promise.allSettled([
+    issueDesktopLicence(db, 'personal', 'owner', 'refresh', second, now),
+    issueDesktopLicence(other, 'personal', 'owner', 'refresh', third, now),
+  ])
+  assert.equal(
+    results.filter((result) => result.status === 'fulfilled' && result.value.status === 'active')
+      .length,
+    1,
+  )
+  assert.equal((await listComputers(db, 'personal', 'owner', false)).length, 2)
+  const loser = results[0].status === 'fulfilled' && results[0].value.status === 'active' ? 2 : 1
+  assert.equal(
+    (await issue('personal', 'owner', 'refresh', now, devices[loser])).status,
+    'computer_limit',
+  )
+})
+
+test('trial computer removal blocks refresh and a replacement allowance can be reviewed by staff', async (t) => {
+  const { db, issue } = await fixture(t)
+  const prior = process.env.CASEPACKET_LICENCE_REPLACEMENTS_PER_30_DAYS
+  process.env.CASEPACKET_LICENCE_REPLACEMENTS_PER_30_DAYS = '1'
+  t.after(() =>
+    prior === undefined
+      ? delete process.env.CASEPACKET_LICENCE_REPLACEMENTS_PER_30_DAYS
+      : (process.env.CASEPACKET_LICENCE_REPLACEMENTS_PER_30_DAYS = prior),
+  )
+  const devices = Array.from({ length: 3 }, () => generateKeyPairSync('ed25519'))
+  assert.equal((await issue('personal', 'owner', 'activate', now, devices[0])).status, 'active')
+  assert.equal(
+    (await issue('personal', 'owner', 'refresh', now, devices[1])).status,
+    'computer_limit',
+  )
+  const [first] = await listComputers(db, 'personal', 'owner', false)
+  await assert.rejects(removeComputer(db, 'personal', 'owner', first.id, {}, now + 1), {
+    code: 'ACCESS_DENIED',
+  })
+  await removeComputer(db, 'personal', 'owner', first.id, { recentlySignedIn: true }, now + 1)
+  assert.equal(
+    (await issue('personal', 'owner', 'refresh', now + 2, devices[0])).status,
+    'computer_limit',
+  )
+  assert.equal((await issue('personal', 'owner', 'refresh', now + 2, devices[1])).status, 'active')
+  const [second] = await listComputers(db, 'personal', 'owner', false)
+  await removeComputer(db, 'personal', 'owner', second.id, { recentlySignedIn: true }, now + 3)
+  assert.equal(
+    (await issue('personal', 'owner', 'refresh', now + 4, devices[2])).status,
+    'computer_limit',
+  )
+  await approveComputerReplacement(db, 'personal', 'staff', 'owner', 'Synthetic review', now + 5)
+  assert.equal((await issue('personal', 'owner', 'refresh', now + 6, devices[2])).status, 'active')
 })

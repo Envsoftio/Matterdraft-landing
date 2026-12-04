@@ -1,0 +1,146 @@
+<script setup lang="ts">
+import { parseApiError } from '~/utils/api-error'
+
+const props = defineProps<{ accountId: string; staff?: boolean }>()
+type Computer = {
+  id: string
+  holderId: string
+  holder: string
+  label: string
+  registeredAt: number
+  lastVerifiedAt: number
+  nextCheckAt: number
+}
+type View = { viewerId: string; computers: Computer[]; members?: { id: string; name: string }[] }
+const url = computed(() =>
+  props.staff
+    ? `/api/internal/computers/${encodeURIComponent(props.accountId)}`
+    : `/api/accounts/${encodeURIComponent(props.accountId)}/computers`,
+)
+const { data, error, pending, refresh } = useDashboardFetch<View>(url)
+const selected = ref<Computer | null>(null)
+const reason = ref('')
+const approvalUser = ref('')
+const approvalReason = ref('')
+const busy = ref(false)
+const problem = ref('')
+const notice = ref('')
+const needsReason = computed(() => props.staff || selected.value?.holderId !== data.value?.viewerId)
+
+function reviewRemoval(computer: Computer) {
+  selected.value = computer
+  reason.value = ''
+}
+
+async function apply(body: Record<string, unknown>) {
+  if (busy.value) return
+  busy.value = true
+  notice.value = ''
+  problem.value = ''
+  try {
+    await $fetch(url.value, { method: 'POST', body })
+    selected.value = null
+    reason.value = ''
+    approvalReason.value = ''
+    notice.value =
+      body.action === 'approve' ? 'Replacement approved for 24 hours.' : 'Computer removed.'
+    await refresh()
+  } catch (error) {
+    problem.value = parseApiError(error).text
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="customer-section py-4">
+    <h2 class="title-3">Registered computers</h2>
+    <p v-if="error" class="portal-error mt-3" role="alert">{{ parseApiError(error).text }}</p>
+    <p v-else-if="pending && !data" class="mt-3 text-sm" role="status">Loading computers…</p>
+    <template v-else-if="data">
+      <p v-if="!data.computers.length" class="mt-3 text-sm">No registered computers.</p>
+      <ul v-else class="mt-3 divide-y divide-casepacket-rule">
+        <li
+          v-for="computer in data.computers"
+          :key="computer.id"
+          class="flex flex-wrap items-start justify-between gap-3 py-3 text-sm"
+        >
+          <div>
+            <p class="font-semibold">{{ computer.label }} · {{ computer.holder }}</p>
+            <p>Registered <NuxtTime :datetime="computer.registeredAt" date-style="medium" /></p>
+            <p>
+              Last checked
+              <NuxtTime
+                :datetime="computer.lastVerifiedAt"
+                date-style="medium"
+                time-style="short"
+              />
+            </p>
+            <p>
+              Next check
+              <NuxtTime :datetime="computer.nextCheckAt" date-style="medium" time-style="short" />
+            </p>
+          </div>
+          <button
+            type="button"
+            class="portal-button-secondary"
+            :disabled="busy"
+            @click="reviewRemoval(computer)"
+          >
+            Remove computer
+          </button>
+        </li>
+      </ul>
+      <form
+        v-if="selected"
+        class="mt-4 grid gap-3 border border-casepacket-rule p-4"
+        @submit.prevent="apply({ action: 'remove', computerId: selected.id, reason })"
+      >
+        <p class="font-semibold">Remove {{ selected.label }}?</p>
+        <p class="text-sm">
+          This computer can keep working offline until its current grant expires.
+        </p>
+        <label v-if="needsReason" class="grid gap-1 text-sm"
+          >Reason <input v-model="reason" minlength="3" maxlength="500" required
+        /></label>
+        <p v-else class="text-sm">
+          To remove your own computer, sign in within the last 10 minutes.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="portal-button-secondary"
+            :disabled="busy"
+            @click="selected = null"
+          >
+            Cancel
+          </button>
+          <button type="submit" class="portal-button" :disabled="busy">Confirm removal</button>
+        </div>
+      </form>
+      <form
+        v-if="staff && data.members?.length"
+        class="mt-4 grid gap-3 max-w-sm"
+        @submit.prevent="apply({ action: 'approve', userId: approvalUser, reason: approvalReason })"
+      >
+        <label class="grid gap-1 text-sm">Member</label>
+        <select v-model="approvalUser" required aria-label="Member eligible for replacement">
+          <option value="" disabled>Select a member</option>
+          <option v-for="member in data.members" :key="member.id" :value="member.id">
+            {{ member.name }}
+          </option>
+        </select>
+        <label class="grid gap-1 text-sm"
+          >Reason for approval
+          <input v-model="approvalReason" minlength="3" maxlength="500" required
+        /></label>
+        <button type="submit" class="portal-button-secondary justify-self-start" :disabled="busy">
+          Approve one replacement
+        </button>
+      </form>
+      <p v-if="problem" class="portal-error mt-3" role="alert">{{ problem }}</p>
+      <p v-if="notice" class="portal-notice mt-3" role="status">{{ notice }}</p>
+    </template>
+  </section>
+</template>

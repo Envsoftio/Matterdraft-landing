@@ -1,38 +1,35 @@
-import { auth } from '../../../lib/auth'
 import { client } from '../../../lib/db'
+import { sendAccountEmail } from '../../../lib/mail'
 import { applicationFailure, applicationRoute } from '../../utils/application-error'
 import { issueDesktopLicence } from '../../utils/desktop-licence'
-import { readJsonBytes } from '../../utils/json-request'
+import { readDesktopLicenceRequest } from '../../utils/desktop-licence-request'
+import { portalRequestOrigin } from '../../utils/portal-request-origin'
 
 export default applicationRoute('/api/desktop/licence', async (event) => {
   setHeader(event, 'Cache-Control', 'private, no-store')
-  const authorization = getHeader(event, 'authorization')
-  if (!authorization || !/^Bearer [^\s,]+$/i.test(authorization)) applicationFailure(401)
-  const profile = await auth.api.oauth2UserInfo({ headers: new Headers({ authorization }) })
-  if (
-    !('casepacket_accounts' in profile) ||
-    !Array.isArray(profile.casepacket_accounts) ||
-    !('email_verified' in profile) ||
-    profile.email_verified !== true ||
-    typeof profile.sub !== 'string'
-  )
-    applicationFailure(403)
-
-  const bytes = await readJsonBytes(event, 4096)
-  let body: unknown
-  try {
-    body = JSON.parse(bytes.toString('utf8'))
-  } catch {
-    applicationFailure(400)
+  const { body, accountId, userId } = await readDesktopLicenceRequest(event)
+  const { action, computer } = body
+  if (action !== 'activate' && action !== 'refresh') applicationFailure(422)
+  const result = await issueDesktopLicence(client, accountId, userId, action, computer)
+  if (result.status !== 'active') return result
+  const { computerAdded, ...grant } = result
+  const origin = portalRequestOrigin(event)
+  if (computerAdded && origin) {
+    const url = new URL('/a/' + encodeURIComponent(accountId) + '/computers', origin).href
+    try {
+      const {
+        rows: [holder],
+      } = await client.execute({
+        sql: 'SELECT email FROM user WHERE id=? AND email_verified=1',
+        args: [userId],
+      })
+      if (typeof holder?.email === 'string') {
+        await sendAccountEmail(holder.email, url, { kind: 'computer-added' })
+      }
+    } catch {
+      // A mail failure cannot invalidate a committed registration or grant.
+      console.error('CasePacket computer registration email failed')
+    }
   }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) applicationFailure(422)
-  const { accountId, action } = body as Record<string, unknown>
-  if (
-    typeof accountId !== 'string' ||
-    !accountId ||
-    accountId.length > 128 ||
-    (action !== 'activate' && action !== 'refresh')
-  )
-    applicationFailure(422)
-  return issueDesktopLicence(client, accountId, profile.sub, action)
+  return grant
 })
