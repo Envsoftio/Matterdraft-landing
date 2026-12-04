@@ -3,7 +3,7 @@
 **Updated:** 22 November 2026
 
 **Status:** Product scope; account and administration foundation in development  
-**Related:** [Device licensing and pricing](PRD_DEVICE_LICENSING_AND_PRICING.md) · [Billing, licensing and invoice architecture](ARCHITECTURE_BILLING_AND_LICENSING.md) · [UI/UX design prompt](PROMPT_BACKEND_PORTAL_UI_UX.md)
+**Related:** [Device licensing and pricing](PRD_DEVICE_LICENSING_AND_PRICING.md) · [Billing, licensing and invoice architecture](ARCHITECTURE_BILLING_AND_LICENSING.md)
 
 The [desktop onboarding task list](TASKS_DESKTOP_ONBOARDING.md) tracks the Apple Silicon pilot from signup through the first desktop export.
 

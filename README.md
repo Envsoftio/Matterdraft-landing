@@ -200,9 +200,9 @@ The verifier checks generated page metadata, one H1 per route, duplicate IDs, po
 
 Review responsive layouts and interactive flows in a browser after meaningful markup or behavior changes, including keyboard navigation, reduced motion, product-view dialogs and navigation back from a policy route. Test the deployed host's routes and headers as well as the local preview.
 
-Dependencies are pinned with a lockfile: Nuxt `4.6.3`, Vue `3.5.44`, Vue Router `5.4.0`, Tailwind and its Vite plugin `4.3.3`, `vue-tsc` `3.3.14`, TypeScript `6.0.3` and build-time Markdown parser `marked` `18.1.2`.
+Dependencies are pinned with a lockfile: Nuxt `4.7.0`, Vue `3.5.46`, Vue Router `5.5.1`, Tailwind and its Vite plugin `4.3.5`, `vue-tsc` `3.3.14`, TypeScript `6.0.3` and build-time Markdown parser `marked` `18.2.1`.
 
-**TypeScript 6.0.3 is intentional.** Although TypeScript 7.0.2 is the current latest major, the selected `vue-tsc` CLI still resolves `typescript/lib/tsc`, which native TypeScript 7 does not export. See [DEPENDENCY-AUDIT.md](DEPENDENCY-AUDIT.md) for the primary sources, compatibility reasoning and the remaining low-severity upstream `deepmerge` advisory.
+**TypeScript 6.0.3 is intentional.** Although TypeScript 7.0.2 is the current latest major, the selected `vue-tsc` CLI still resolves `typescript/lib/tsc`, which native TypeScript 7 does not export. Upgrade only after `nuxt typecheck` passes with the selected Vue tooling. One low-severity upstream advisory remains in build tooling: `deepmerge` 4.3.1 ([GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4)), pulled in by `@rollup/plugin-node-resolve`, which uses it only to copy its own fixed defaults. The 30 October 2026 audit found no patched release.
 
 ## Fonts and licenses
 

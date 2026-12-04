@@ -148,7 +148,7 @@ Validated on 29 October 2026 UTC (30 October in India). This report describes th
 
 ## Build and automated checks
 
-The project was installed and built with Node.js **24.22.1** and npm **11.9.0**. The recommended Node release in `.nvmrc` is **26.13.0**. Exact dependency versions and the compatibility decision are recorded in `DEPENDENCY-AUDIT.md` and `package-lock.json`.
+The project was installed and built with Node.js **24.22.1** and npm **11.9.0**. The recommended Node release in `.nvmrc` is **26.13.0**. Exact dependency versions are recorded in `package-lock.json`; the TypeScript compatibility decision is in `README.md`.
 
 | Check | Result |
 | --- | --- |
