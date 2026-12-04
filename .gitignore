@@ -13,3 +13,4 @@ coverage/
 /.idea/
 .seo-check
 .seo-baseline-build.log
+/.nuxt-*
