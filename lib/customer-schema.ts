@@ -386,6 +386,11 @@ export const aiReportingInstallation = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     enabled: integer('enabled', { mode: 'boolean' }).notNull(),
     featureActivity: integer('feature_activity', { mode: 'boolean' }).notNull().default(false),
+    diagnostics: integer('diagnostics', { mode: 'boolean' }).notNull().default(true),
+    lastReportedAt: integer('last_reported_at'),
+    enrollmentSource: text('enrollment_source', { enum: ['legacy', 'explicit', 'default'] })
+      .notNull()
+      .default('legacy'),
     consentVersion: integer('consent_version').notNull(),
     ingestHour: integer('ingest_hour').notNull().default(0),
     ingestBatches: integer('ingest_batches').notNull().default(0),
@@ -393,6 +398,20 @@ export const aiReportingInstallation = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
   },
   (table) => [index('ai_reporting_account_idx').on(table.accountId, table.userId)],
+)
+
+export const aiReportingOptOut = sqliteTable(
+  'ai_reporting_opt_out',
+  {
+    accountId: text('account_id')
+      .notNull()
+      .references(() => customerAccount.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.accountId, table.userId] })],
 )
 
 export const aiReportingEvent = sqliteTable(
@@ -421,6 +440,7 @@ export const aiReportingEvent = sqliteTable(
         'job_requested',
         'job_terminal',
         'review_counts',
+        'reporting_gap',
       ],
     }).notNull(),
     hour: integer('hour').notNull(),
@@ -438,6 +458,7 @@ export const aiReportingEvent = sqliteTable(
     reviewAccepted: integer('review_accepted'),
     reviewEdited: integer('review_edited'),
     reviewRejected: integer('review_rejected'),
+    droppedEvents: integer('dropped_events'),
   },
   (table) => [
     primaryKey({ columns: [table.installationId, table.id] }),

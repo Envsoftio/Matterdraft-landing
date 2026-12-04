@@ -49,7 +49,7 @@ At activation, the licensing service issues a signed entitlement for the install
 
 Two registered installations limit how widely a seat can be shared, but the app cannot reliably verify that the same person operates both computers. Accept the residual risk that a buyer deliberately gives someone the second slot. A removed device may still work offline until its last signed entitlement expires. Avoid invasive device fingerprinting and continuous usage monitoring.
 
-**Activity measurement is separate from entitlement checks.** Product analytics and aggregate usage upload are outside this application's scope. The service uses subscription payment and licence activation state for commercial decisions, without collecting matter activity or document content.
+**Activity measurement is separate from entitlement checks.** The service uses subscription payment and licence activation state for commercial decisions. AI reporting follows the reporting defaults, opt-out, metadata and retention rules in the CasePacket AI PRD §6D. Matter activity and document content stay on the desktop.
 
 ## 4. Payment, renewal and seat changes
 

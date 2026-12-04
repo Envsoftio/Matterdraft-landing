@@ -13,7 +13,7 @@ The customer portal provides user login, subscription management, device licensi
 
 The Super Admin Dashboard shows account creation, membership changes, support activity, and service health across solo advocate and law firm accounts. Service health uses on-demand database and desktop registration checks and hourly counts of API failures the application can record.
 
-The application excludes desktop usage tracking, a notification inbox, outbound marketing campaigns, bulk communications, product incident management, release management, general CRM features, and cloud document features.
+The desktop defaults AI setup, diagnostics and feature reporting to on after sign-in when the portal accepts reports. Existing choices and opt-outs apply. See the CasePacket AI PRD §6D for data and access rules. The application excludes general desktop usage tracking, a notification inbox, outbound marketing campaigns, bulk communications, product incident management, release management, general CRM features, and cloud document features.
 
 The current architecture is Nuxt/Nitro, Better Auth, Turso and Netlify. Customer and staff experiences have separate, server-enforced permissions. A verified individual account and active staff role are required for staff access; MFA is not a current requirement.
 
@@ -114,7 +114,7 @@ Runtime logs contain generated request IDs, route templates, stable error codes,
 
 ## 7. Data model
 
-Logical records: Better Auth managed identities/sessions, customer accounts, account memberships, organisation invitations and ownership transfers, staff access, subscriptions and payment references, paid quantities, seat assignments, device registrations and entitlements, support tickets and messages, audit events, and durable attempts for payment/licence operations where needed. Evolve the existing per-device catalogue through a new migration. Do not create product usage batches, rollups, consent analytics, notification inboxes, marketing jobs, issues or incidents for this product scope.
+Logical records: Better Auth managed identities/sessions, customer accounts, account memberships, organisation invitations and ownership transfers, staff access, subscriptions and payment references, paid quantities, seat assignments, device registrations and entitlements, support tickets and messages, audit events, and durable attempts for payment/licence operations where needed. Evolve the existing per-device catalogue through a new migration. AI reporting stores enrollment source, reporting preferences, allowlisted metadata and limited usage summaries under the CasePacket AI PRD §6D.
 
 ## 8. Acceptance gates
 

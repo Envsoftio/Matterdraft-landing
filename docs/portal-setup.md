@@ -48,7 +48,13 @@ The footer, public policies and their Markdown exports use `hello@casepacket.leg
 
 Local development defaults to `.data/casepacket-dev.db`. Set `TURSO_DATABASE_URL` to select another database.
 
-The product scope is user login, subscription management, device licensing and support tickets. Organisation membership and staff administration support those workflows. Product usage reporting, analytics dashboards, notification inboxes, campaigns and incident management are outside scope. See `PRD_CUSTOMER_AND_ADMIN_BACKEND.md`.
+The product scope is user login, subscription management, device licensing and support tickets. Organisation membership and staff administration support those workflows. Optional AI setup, diagnostics and feature reporting follows the CasePacket AI PRD §6D. See `PRD_CUSTOMER_AND_ADMIN_BACKEND.md`.
+
+Apply `0046_ai_reporting_coverage` and `0047_ai_reporting_defaults` in order after `0045_remove_retired_desktop_callbacks` in a backed-up database before deploying the portal. Set `CASEPACKET_AI_AGGREGATE_RETENTION_DAYS` to the approved daily summary retention period from 1 to 365 days. The default is 90 days. Raw report retention is 90 days. The owner confirms the reporting basis, approves the updated privacy policy and enables intake with `CASEPACKET_AI_REPORTING_ENABLED=true` after deploying the portal. This setting allows default enrollment of new signed-in desktop installations. Existing preferences and account opt-outs still apply. Release the desktop package after the portal is ready. Both macOS release channels verify the reporting flag using the packaged executable.
+
+Default reporting verification, 5 December 2026. Portal typecheck, 80 tests, production build, static generation, SEO verification and formatting passed. The migrated SQLite fixtures covered automatic enrollment, prior category preferences, a portal opt-out before the first installation, deletion, and rejection of stale uploads and legacy attempts to turn reporting back on. The desktop build and 90 frontend tests passed. The Tauri host suite passed 123 tests with 29 ignored, and all five reporting tests passed after the legacy preference migration change. Two focused desktop browser tests passed, covering the notice on a 390-pixel viewport, opt-out across relaunch, and local privacy controls. A packaged desktop and live portal round trip remain unverified.
+
+The Rust core suite reproduced the known native HEIC/TIFF colour assertion. The all-targets rerun passed with that test excluded. The full desktop browser run passed 50 tests. The reporting settings fixture passed on rerun after its expectations were updated. The preparation draft scenario still failed in isolation while waiting for the Key information dialog.
 
 ## Navigation, loading and motion — 26 November 2026
 

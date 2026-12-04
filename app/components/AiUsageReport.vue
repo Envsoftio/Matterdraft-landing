@@ -56,9 +56,18 @@ const alertLabels = {
   <div>
     <p class="mt-4 text-sm">
       {{ usage.coverage.enabled }} of {{ usage.coverage.accounts }} accounts have reporting enabled.
-      {{ usage.coverage.reported }} reported in the last 90 days.
-      {{ usage.coverage.aiEnabled }} last reported Local AI enabled.
+      {{ usage.coverage.reporting }} reported in the past seven days.
+      {{ usage.coverage.offline }} are offline or have an unknown status.
+      {{ usage.coverage.neverReported }} have never reported. {{ usage.coverage.disabled }} have
+      reporting disabled. {{ usage.coverage.aiEnabled }} last reported Local AI enabled.
       {{ usage.coverage.active }} reported model use in the selected period.
+    </p>
+    <p class="mt-2 text-sm">
+      Active AI advocates · {{ usage.coverage.activeSevenDays }} in 7 days ·
+      {{ usage.coverage.activeThirtyDays }} in 30 days
+    </p>
+    <p v-if="usage.coverage.droppedEvents" class="mt-2 text-sm">
+      Desktops reported {{ usage.coverage.droppedEvents }} missing events in this period.
     </p>
     <p class="mt-2 text-sm text-casepacket-muted">
       Activity on other accounts is unknown. Tests and diagnostics are excluded from feature use.

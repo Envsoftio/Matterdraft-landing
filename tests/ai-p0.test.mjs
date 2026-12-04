@@ -27,9 +27,11 @@ import {
 import { expireAiReports } from '../lib/ai-reporting-retention.ts'
 import {
   aiReportingFilters,
+  hasAiReportingOptOut,
   readAiReports,
   readAiInstallation,
   readAiReportUsage,
+  readOwnAiReporting,
   reportingRetention,
   updateAiReporting,
 } from '../server/utils/ai-reporting.ts'
@@ -556,6 +558,79 @@ test('AI health spike sink requires a broad opted-in sample and a spike above ba
   assert.deepEqual((await readAiReportUsage(db, 7)).healthAlerts, [])
 })
 
+test('default enrollment preserves existing category choices and account opt-outs', async (t) => {
+  const db = await database(t)
+  await db.execute(
+    "INSERT INTO account_membership (account_id,user_id,role,created_at) VALUES ('a','other','member',1)",
+  )
+  const enroll = (installationId, accountId = 'a', userId = 'u') =>
+    updateAiReporting(db, userId, accountId, { action: 'enroll', accountId, installationId })
+  const initial = randomUUID()
+  assert.deepEqual(await enroll(initial), {
+    enabled: true,
+    diagnostics: true,
+    featureActivity: true,
+    consentVersion: 1,
+    defaultEnrollment: true,
+  })
+  assert.equal((await enroll(initial)).consentVersion, 1)
+  const diagnostic = {
+    id: randomUUID(),
+    kind: 'test_passed',
+    hour: Math.floor(Date.now() / 3_600_000),
+    model: 'essential',
+  }
+  const report = {
+    action: 'report',
+    accountId: 'a',
+    installationId: initial,
+    consentVersion: 1,
+    events: [diagnostic],
+  }
+  assert.deepEqual(await updateAiReporting(db, 'u', 'a', report), { accepted: [diagnostic.id] })
+  assert.equal((await readAiReportUsage(db, 7)).coverage.activeSevenDays, 0)
+  await updateAiReporting(db, 'u', 'a', {
+    action: 'consent',
+    accountId: 'a',
+    installationId: initial,
+    enabled: true,
+    diagnostics: true,
+    featureActivity: false,
+    expectedConsentVersion: 1,
+  })
+  assert.equal((await enroll(initial)).featureActivity, false)
+  assert.equal((await enroll(randomUUID())).featureActivity, false)
+  assert.equal((await enroll(randomUUID(), 'a', 'other')).featureActivity, true)
+  await updateAiReporting(db, 'u', 'a', { action: 'withdraw', accountId: 'a' }, true)
+  assert.equal(await hasAiReportingOptOut(db, 'u', 'a'), true)
+  await assert.rejects(updateAiReporting(db, 'u', 'a', report), { code: 'ACCESS_DENIED' })
+  assert.equal((await enroll(initial)).enabled, false)
+  assert.equal((await enroll(randomUUID())).enabled, false)
+  assert.equal((await enroll(randomUUID(), 'a', 'other')).enabled, true)
+  await assert.rejects(enroll(randomUUID(), 'b'), { code: 'ACCESS_DENIED' })
+})
+
+test('account opt-out works before the first installation and persists through deletion', async (t) => {
+  const db = await database(t)
+  await updateAiReporting(db, 'u', 'a', { action: 'withdraw', accountId: 'a' }, true)
+  const installationId = randomUUID()
+  const request = { action: 'enroll', accountId: 'a', installationId }
+  assert.equal((await updateAiReporting(db, 'u', 'a', request)).enabled, false)
+  const legacyUpdate = {
+    ...request,
+    action: 'consent',
+    enabled: true,
+    featureActivity: true,
+  }
+  await assert.rejects(updateAiReporting(db, 'u', 'a', legacyUpdate), { code: 'ACCESS_DENIED' })
+  await updateAiReporting(db, 'u', 'a', { ...legacyUpdate, explicitChoice: true })
+  assert.equal((await updateAiReporting(db, 'u', 'a', request)).defaultEnrollment, false)
+  await updateAiReporting(db, 'u', 'a', { action: 'delete', accountId: 'a' })
+  assert.equal((await updateAiReporting(db, 'u', 'a', request)).enabled, false)
+  assert.equal(await hasAiReportingOptOut(db, 'u', 'a'), true)
+  assert.deepEqual(await readOwnAiReporting(db, 'other', 'a'), [])
+})
+
 test('optional reporting is consented, scoped, idempotent, and deletable', async (t) => {
   const db = await database(t)
   const installationId = randomUUID()
@@ -757,7 +832,7 @@ test('execution reports separate cached and deterministic output from model usag
   assert.equal(result.health.find(({ signal }) => signal === 'received_delayed').count, 1)
   assert.equal(result.health.find(({ signal }) => signal === 'rejected_current_hour').count, 1)
   await db.execute({
-    sql: 'UPDATE ai_reporting_installation SET ingest_batches=120 WHERE id=?',
+    sql: 'UPDATE ai_reporting_installation SET ingest_batches=480 WHERE id=?',
     args: [installationId],
   })
   await assert.rejects(report([local('cached')]), { code: 'RATE_LIMITED' })

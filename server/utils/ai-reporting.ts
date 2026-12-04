@@ -19,7 +19,10 @@ import {
 } from './ai-models.ts'
 
 const HOUR = 3_600_000
-const REPORT_BATCHES_PER_HOUR = 120
+export const REPORT_BYTES = 8192
+const EVENTS_PER_BATCH = 32
+// The desktop sends up to eight batches per cycle with at least 60 seconds between cycles.
+const REPORT_BATCHES_PER_HOUR = 480
 export { reportingRetention }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const digest = /^[0-9a-f]{64}$/
@@ -39,6 +42,7 @@ const kinds = new Set([
   'test_passed',
   'test_failed',
   'resource_wait',
+  'reporting_gap',
   ...transferSignals,
 ])
 const modelFeatures = new Set(['AI-01', 'AI-02', 'AI-04', 'AI-05', 'AI-07', 'AI-08', 'AI-14'])
@@ -292,6 +296,7 @@ function eventData(record: unknown, currentHour: number, cutoff: number) {
   const hasModel = !!record && typeof record === 'object' && Object.hasOwn(record, 'model')
   const keys = ['id', 'kind', 'hour']
   if (jobEvent) keys.push('job')
+  if (kind === 'reporting_gap') keys.push('count')
   if (hasModel) keys.push('model')
   const item = exact(record, keys)
   const { id, hour } = item
@@ -307,9 +312,28 @@ function eventData(record: unknown, currentHour: number, cutoff: number) {
   )
     applicationFailure(422)
   const model = item.model
-  if (hasModel && (kind === 'job_requested' || !modelTier(model))) applicationFailure(422)
+  if (hasModel && (kind === 'job_requested' || kind === 'reporting_gap' || !modelTier(model)))
+    applicationFailure(422)
+  const droppedEvents = item.count
+  if (
+    kind === 'reporting_gap' &&
+    (typeof droppedEvents !== 'number' ||
+      !Number.isInteger(droppedEvents) ||
+      droppedEvents < 1 ||
+      droppedEvents > 4_294_967_295)
+  )
+    applicationFailure(422)
   const modelId = modelTier(model) ? modelsByTier[model] : modelsByTier.essential
-  const base = { id, kind, hour, modelId, usedModels: null, fallback: null, executionKind: null }
+  const base = {
+    id,
+    kind,
+    hour,
+    modelId,
+    usedModels: null,
+    fallback: null,
+    executionKind: null,
+    droppedEvents: typeof droppedEvents === 'number' ? droppedEvents : null,
+  }
   if (!jobEvent)
     return { ...base, jobId: null, feature: null, outcome: null, durationMs: null, executed: null }
   const terminal = kind === 'job_terminal'
@@ -388,6 +412,7 @@ export async function updateAiReporting(
   userId: string,
   accountId: string,
   data: Record<string, unknown>,
+  fromAccountPortal = false,
 ) {
   const now = Date.now()
   const cutoff = now - reportingRetention
@@ -399,70 +424,146 @@ export async function updateAiReporting(
     })
   ).rows[0]
   if (!account) applicationFailure(403)
-  if (data.action === 'delete') {
+  if (data.action === 'delete' || (fromAccountPortal && data.action === 'withdraw')) {
     exact(data, ['action', 'accountId'])
+    const deleting = data.action === 'delete'
+    const scopedInstallations =
+      'SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?'
     await db.batch(
       [
         {
-          sql: 'DELETE FROM ai_reporting_daily_usage WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
-          args: [accountId, userId],
+          sql: `INSERT INTO ai_reporting_opt_out (account_id,user_id,updated_at) VALUES (?,?,?)
+            ON CONFLICT(account_id,user_id) DO UPDATE SET updated_at=excluded.updated_at`,
+          args: [accountId, userId, now],
         },
+        ...(deleting
+          ? ['daily_usage', 'model_attempt', 'inventory', 'event'].map((table) => ({
+              sql: `DELETE FROM ai_reporting_${table} WHERE installation_id IN (${scopedInstallations})`,
+              args: [accountId, userId],
+            }))
+          : []),
         {
-          sql: 'DELETE FROM ai_reporting_model_attempt WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
-          args: [accountId, userId],
+          sql: `UPDATE ai_reporting_installation SET enabled=0,diagnostics=0,feature_activity=0,
+            consent_version=consent_version+1,updated_at=?,ingest_hour=0,ingest_batches=0,rejected_events=0,
+            last_reported_at=CASE WHEN ? THEN NULL ELSE last_reported_at END WHERE account_id=? AND user_id=?`,
+          args: [now, Number(deleting), accountId, userId],
         },
-        {
-          sql: 'DELETE FROM ai_reporting_inventory WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
-          args: [accountId, userId],
-        },
-        {
-          sql: 'DELETE FROM ai_reporting_event WHERE installation_id IN (SELECT id FROM ai_reporting_installation WHERE account_id = ? AND user_id = ?)',
-          args: [accountId, userId],
-        },
-        {
-          sql: 'UPDATE ai_reporting_installation SET enabled=0,feature_activity=0,consent_version=consent_version+1,updated_at=?,ingest_hour=0,ingest_batches=0,rejected_events=0 WHERE account_id=? AND user_id=?',
-          args: [now, accountId, userId],
-        },
+        ...(fromAccountPortal
+          ? [
+              {
+                sql: `INSERT INTO audit_event (id,account_id,actor_user_id,event_type,subject_type,subject_id,event_detail,created_at)
+            VALUES (?,?,?,?,'ai_reporting',?,'{}',?)`,
+                args: [
+                  randomUUID(),
+                  accountId,
+                  userId,
+                  deleting ? 'ai_reporting.deleted' : 'ai_reporting.withdrawn',
+                  userId,
+                  now,
+                ],
+              },
+            ]
+          : []),
       ],
       'write',
     )
-    return { deleted: true }
+    return deleting ? { deleted: true } : { withdrawn: true }
   }
+  if (fromAccountPortal) applicationFailure(422)
   if (typeof data.installationId !== 'string' || !uuid.test(data.installationId))
     applicationFailure(422)
   const installation = data.installationId
+  if (data.action === 'enroll') {
+    exact(data, ['action', 'accountId', 'installationId'])
+    await db.execute({
+      sql: `WITH choices AS (
+          SELECT COALESCE(MIN(CASE WHEN enabled=1 THEN diagnostics ELSE 0 END),1) AS diagnostics,
+                 COALESCE(MIN(CASE WHEN enabled=1 THEN feature_activity ELSE 0 END),1) AS feature_activity
+          FROM ai_reporting_installation WHERE account_id=?2 AND user_id=?3
+        ) INSERT INTO ai_reporting_installation
+          (id,account_id,user_id,enabled,diagnostics,feature_activity,consent_version,updated_at,enrollment_source)
+        SELECT ?1,?2,?3,1,diagnostics,feature_activity,1,?4,'default' FROM choices
+        WHERE (diagnostics=1 OR feature_activity=1)
+          AND NOT EXISTS (SELECT 1 FROM ai_reporting_opt_out WHERE account_id=?2 AND user_id=?3)
+          AND EXISTS (SELECT 1 FROM account_membership WHERE account_id=?2 AND user_id=?3)
+        ON CONFLICT(id) DO NOTHING`,
+      args: [installation, accountId, userId, now],
+    })
+    // The installation ID is stable across retries, including a lost first response.
+    const {
+      rows: [state],
+    } = await db.execute({
+      sql: `SELECT i.enabled,i.diagnostics,i.feature_activity,i.consent_version,i.enrollment_source
+        FROM ai_reporting_installation i JOIN account_membership m
+          ON m.account_id=i.account_id AND m.user_id=i.user_id
+        WHERE i.id=? AND i.account_id=? AND i.user_id=?`,
+      args: [installation, accountId, userId],
+    })
+    const enabled = state?.enabled === 1
+    return {
+      enabled,
+      diagnostics: enabled && state?.diagnostics === 1,
+      featureActivity: enabled && state?.feature_activity === 1,
+      consentVersion: enabled ? Number(state?.consent_version) : 0,
+      defaultEnrollment: enabled && state?.enrollment_source === 'default',
+    }
+  }
   if (data.action === 'consent') {
     const declaresFeatureActivity = Object.hasOwn(data, 'featureActivity')
+    const declaresDiagnostics = Object.hasOwn(data, 'diagnostics')
+    const checksVersion = Object.hasOwn(data, 'expectedConsentVersion')
+    const explicitChoice = Object.hasOwn(data, 'explicitChoice')
     const keys = ['action', 'accountId', 'installationId', 'enabled']
-    exact(data, declaresFeatureActivity ? [...keys, 'featureActivity'] : keys)
+    if (declaresFeatureActivity) keys.push('featureActivity')
+    if (declaresDiagnostics) keys.push('diagnostics')
+    if (checksVersion) keys.push('expectedConsentVersion')
+    if (explicitChoice) keys.push('explicitChoice')
+    exact(data, keys)
+    const diagnostics = declaresDiagnostics ? data.diagnostics : data.enabled
+    const expected = data.expectedConsentVersion
     if (
       typeof data.enabled !== 'boolean' ||
       (declaresFeatureActivity && typeof data.featureActivity !== 'boolean') ||
-      (!data.enabled && data.featureActivity === true)
+      typeof diagnostics !== 'boolean' ||
+      data.enabled !== (diagnostics || data.featureActivity === true) ||
+      (explicitChoice && (data.explicitChoice !== true || !data.enabled || checksVersion)) ||
+      (checksVersion &&
+        (typeof expected !== 'number' || !Number.isSafeInteger(expected) || expected < 1))
     )
       applicationFailure(422)
     const result = await db.execute({
-      sql: `INSERT INTO ai_reporting_installation (id, account_id, user_id, enabled, feature_activity, consent_version, updated_at)
-      VALUES (?, ?, ?, ?, ?, 1, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled,
-        feature_activity = excluded.feature_activity,
+      sql: `INSERT INTO ai_reporting_installation (id, account_id, user_id, enabled, diagnostics, feature_activity, consent_version, updated_at, enrollment_source)
+      SELECT ?1,?2,?3,?4,?5,?6,1,?7,'explicit' WHERE
+        (?8 IS NULL AND (?4=0 OR ?9=1 OR NOT EXISTS (
+          SELECT 1 FROM ai_reporting_opt_out WHERE account_id=?2 AND user_id=?3
+        ))) OR (?8 IS NOT NULL AND EXISTS (
+          SELECT 1 FROM ai_reporting_installation WHERE id=?1 AND account_id=?2 AND user_id=?3 AND
+            ((consent_version=?8 AND enabled>=?4 AND diagnostics>=?5 AND feature_activity>=?6)
+              OR (enabled=?4 AND diagnostics=?5 AND feature_activity=?6))
+        )) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled,
+        diagnostics = excluded.diagnostics, feature_activity = excluded.feature_activity,
         consent_version = consent_version + CASE WHEN enabled = excluded.enabled AND
-          feature_activity = excluded.feature_activity THEN 0 ELSE 1 END,
+          diagnostics = excluded.diagnostics AND feature_activity = excluded.feature_activity THEN 0 ELSE 1 END,
         updated_at = excluded.updated_at
       WHERE account_id = excluded.account_id AND user_id = excluded.user_id
-      RETURNING enabled, feature_activity, consent_version`,
+      RETURNING enabled, diagnostics, feature_activity, consent_version`,
       args: [
         installation,
         accountId,
         userId,
         Number(data.enabled),
+        Number(diagnostics),
         Number(data.featureActivity === true),
         now,
+        typeof expected === 'number' ? expected : null,
+        Number(explicitChoice),
       ],
     })
     if (!result.rows[0]) applicationFailure(403)
     return {
       enabled: result.rows[0].enabled === 1,
       consentVersion: Number(result.rows[0].consent_version),
+      ...(declaresDiagnostics ? { diagnostics: result.rows[0].diagnostics === 1 } : {}),
       ...(declaresFeatureActivity
         ? { featureActivity: result.rows[0].feature_activity === 1 }
         : {}),
@@ -478,7 +579,7 @@ export async function updateAiReporting(
     data.consentVersion < 1 ||
     !Array.isArray(data.events) ||
     data.events.length < 1 ||
-    data.events.length > 32
+    data.events.length > EVENTS_PER_BATCH
   )
     applicationFailure(422)
   const version = data.consentVersion
@@ -516,7 +617,7 @@ export async function updateAiReporting(
   const accepted: string[] = []
   try {
     const consent = await tx.execute({
-      sql: `SELECT i.feature_activity FROM ai_reporting_installation i
+      sql: `SELECT i.feature_activity,i.diagnostics FROM ai_reporting_installation i
         JOIN account_membership m ON m.account_id=i.account_id AND m.user_id=i.user_id
         WHERE i.id = ? AND i.account_id = ? AND i.user_id = ? AND i.consent_version = ? AND i.enabled = 1`,
       args: [installation, accountId, userId, version],
@@ -524,10 +625,16 @@ export async function updateAiReporting(
     const currentConsent = consent.rows[0]
     if (
       !currentConsent ||
-      (currentConsent.feature_activity !== 1 &&
-        data.events.some((event) =>
-          ['job_requested', 'job_terminal', 'model_attempt', 'review_counts'].includes(event?.kind),
-        ))
+      data.events.some((event) => {
+        if (event?.kind === 'reporting_gap') return false
+        const isFeature = [
+          'job_requested',
+          'job_terminal',
+          'model_attempt',
+          'review_counts',
+        ].includes(event?.kind)
+        return isFeature ? currentConsent.feature_activity !== 1 : currentConsent.diagnostics !== 1
+      })
     )
       applicationFailure(403)
     const aggregateDays = configuredAggregateRetention()
@@ -610,8 +717,8 @@ export async function updateAiReporting(
       const saved = await tx.execute({
         sql: `INSERT OR IGNORE INTO ai_reporting_event
           (installation_id, id, model_id, kind, hour, received_at, job_id, feature, outcome, duration_ms, executed, used_models, fallback, execution_kind,
-           review_accepted, review_edited, review_rejected)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           review_accepted, review_edited, review_rejected, dropped_events)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           installation,
           item.id,
@@ -630,6 +737,7 @@ export async function updateAiReporting(
           'review' in item ? (item.review?.accepted ?? null) : null,
           'review' in item ? (item.review?.edited ?? null) : null,
           'review' in item ? (item.review?.rejected ?? null) : null,
+          'droppedEvents' in item ? item.droppedEvents : null,
         ],
       })
       accepted.push(item.id)
@@ -675,6 +783,12 @@ export async function updateAiReporting(
       }
     }
     for (const id of accepted) rejected.delete(id)
+    if (accepted.length) {
+      await tx.execute({
+        sql: 'UPDATE ai_reporting_installation SET last_reported_at=? WHERE id=?',
+        args: [now, installation],
+      })
+    }
     if (rejected.size) {
       await tx.execute({
         sql: 'UPDATE ai_reporting_installation SET rejected_events=rejected_events+? WHERE id=? AND ingest_hour=?',
@@ -687,6 +801,31 @@ export async function updateAiReporting(
     throw error
   }
   return { accepted, ...(rejected.size ? { rejected: [...rejected] } : {}) }
+}
+
+export async function readOwnAiReporting(db: Client, userId: string, accountId: string) {
+  const { rows } = await db.execute({
+    sql: `SELECT i.id, i.enabled, i.diagnostics, i.feature_activity, i.last_reported_at
+      FROM ai_reporting_installation i JOIN account_membership m
+        ON m.account_id=i.account_id AND m.user_id=i.user_id
+      WHERE i.account_id=? AND i.user_id=? ORDER BY i.last_reported_at DESC, i.id`,
+    args: [accountId, userId],
+  })
+  return rows.map((row) => ({
+    id: String(row.id),
+    enabled: row.enabled === 1,
+    diagnostics: row.enabled === 1 && row.diagnostics === 1,
+    featureActivity: row.enabled === 1 && row.feature_activity === 1,
+    lastReport: row.last_reported_at === null ? null : Number(row.last_reported_at),
+  }))
+}
+
+export async function hasAiReportingOptOut(db: Client, userId: string, accountId: string) {
+  const { rows } = await db.execute({
+    sql: 'SELECT 1 FROM ai_reporting_opt_out WHERE account_id=? AND user_id=?',
+    args: [accountId, userId],
+  })
+  return rows.length > 0
 }
 
 async function readAttemptMetrics(
@@ -818,7 +957,7 @@ export async function readAiReportUsage(db: Client, days: number) {
           MAX(CASE WHEN samples>=5 AND position=(95*samples+99)/100 THEN duration_ms END) AS p95
         FROM timing GROUP BY model_id
       ), known AS (
-        SELECT DISTINCT model_id FROM recent WHERE kind NOT IN ('job_requested','review_counts') AND execution_kind IS NULL
+        SELECT DISTINCT model_id FROM recent WHERE kind NOT IN ('job_requested','review_counts','reporting_gap') AND execution_kind IS NULL
         UNION SELECT used_model AS model_id FROM participation
         UNION SELECT model_id FROM inventory
       )
@@ -850,23 +989,41 @@ export async function readAiReportUsage(db: Client, days: number) {
   })
   const coverage = (
     await db.execute({
-      sql: `SELECT
+      sql: `WITH states AS (
+        SELECT account_id, MAX(enabled) AS enabled,
+          MAX(CASE WHEN enabled=1 THEN last_reported_at END) AS last_report
+        FROM ai_reporting_installation GROUP BY account_id
+      ), activity AS (
+        SELECT i.account_id,MAX(e.hour) AS last_hour FROM ai_reporting_event e
+        JOIN ai_reporting_installation i ON i.id=e.installation_id
+        WHERE i.enabled=1 AND i.feature_activity=1 AND e.executed=1 AND e.received_at>=?1
+          AND e.hour>=MIN(?2,?3,?4) GROUP BY i.account_id
+      ) SELECT
       (SELECT COUNT(*) FROM customer_account) AS accounts,
-      (SELECT COUNT(DISTINCT account_id) FROM ai_reporting_installation WHERE enabled=1) AS enabled,
-      (SELECT COUNT(DISTINCT i.account_id) FROM ai_reporting_installation i WHERE i.enabled=1 AND (
-        EXISTS (SELECT 1 FROM ai_reporting_event e WHERE e.installation_id=i.id AND e.received_at>=?1)
-        OR EXISTS (SELECT 1 FROM ai_reporting_model_attempt a WHERE a.installation_id=i.id AND a.received_at>=?1)
-        OR EXISTS (SELECT 1 FROM ai_reporting_inventory s WHERE s.installation_id=i.id AND s.received_at>=?1))) AS reported,
+      (SELECT COUNT(*) FROM states WHERE enabled=1) AS enabled,
+      (SELECT COUNT(*) FROM states WHERE enabled=0) AS disabled,
+      (SELECT COUNT(*) FROM states WHERE last_report>=?1) AS reported,
+      (SELECT COUNT(*) FROM states WHERE last_report>=?5) AS reporting,
+      (SELECT COUNT(*) FROM states WHERE last_report<?5) AS offline,
+      (SELECT COUNT(*) FROM customer_account a LEFT JOIN states s ON s.account_id=a.id
+        WHERE s.account_id IS NULL OR (s.enabled=1 AND s.last_report IS NULL)) AS never_reported,
       (SELECT COUNT(DISTINCT i.account_id) FROM ai_reporting_installation i JOIN ai_reporting_inventory s
-        ON s.installation_id=i.id WHERE i.enabled=1 AND s.ai_enabled=1 AND s.received_at>=?1) AS ai_enabled,
-      (SELECT COUNT(DISTINCT i.account_id) FROM ai_reporting_installation i JOIN ai_reporting_event e
-        ON e.installation_id=i.id WHERE i.enabled=1 AND i.feature_activity=1 AND e.executed=1 AND e.hour>=?2 AND e.received_at>=?1) AS active`,
-      args: [now - reportingRetention, boundary],
+        ON s.installation_id=i.id WHERE i.enabled=1 AND i.diagnostics=1 AND s.ai_enabled=1 AND s.received_at>=?1) AS ai_enabled,
+      (SELECT COUNT(*) FROM activity WHERE last_hour>=?2) AS active,
+      (SELECT COUNT(*) FROM activity WHERE last_hour>=?3) AS active_seven_days,
+      (SELECT COUNT(*) FROM activity WHERE last_hour>=?4) AS active_thirty_days`,
+      args: [
+        now - reportingRetention,
+        boundary,
+        firstReportingDay(now, 7) * 24,
+        firstReportingDay(now, 30) * 24,
+        now - 7 * 24 * HOUR,
+      ],
     })
   ).rows[0]
   const health = await db.execute({
     sql: `WITH recent AS (
-          SELECT e.kind,e.hour,e.received_at FROM ai_reporting_event e
+          SELECT e.kind,e.hour,e.received_at,e.dropped_events FROM ai_reporting_event e
           JOIN ai_reporting_installation i ON i.id=e.installation_id
           WHERE i.enabled=1 AND e.hour>=?1 AND e.received_at>=?2
           ), receipt AS (
@@ -880,6 +1037,7 @@ export async function readAiReportUsage(db: Client, days: number) {
           )
           SELECT kind AS signal,COUNT(*) AS count FROM recent
           WHERE kind IN (SELECT value FROM json_each(?3)) GROUP BY kind
+          UNION ALL SELECT 'reporting_gap',COALESCE(SUM(dropped_events),0) FROM recent WHERE kind='reporting_gap'
           UNION ALL SELECT 'received_delayed',COUNT(*) FROM receipt WHERE received_at-hour*3600000>=7200000
           UNION ALL SELECT 'rejected_current_hour',COALESCE(SUM(rejected_events),0)
             FROM ai_reporting_installation WHERE enabled=1 AND ingest_hour=?4`,
@@ -909,6 +1067,13 @@ export async function readAiReportUsage(db: Client, days: number) {
       reported: Number(coverage?.reported ?? 0),
       active: Number(coverage?.active ?? 0),
       aiEnabled: Number(coverage?.ai_enabled ?? 0),
+      reporting: Number(coverage?.reporting ?? 0),
+      disabled: Number(coverage?.disabled ?? 0),
+      neverReported: Number(coverage?.never_reported ?? 0),
+      offline: Number(coverage?.offline ?? 0),
+      activeSevenDays: Number(coverage?.active_seven_days ?? 0),
+      activeThirtyDays: Number(coverage?.active_thirty_days ?? 0),
+      droppedEvents: Number(health.rows.find((row) => row.signal === 'reporting_gap')?.count ?? 0),
     },
     models: models.rows.map((row) => ({
       model: String(row.model_id),
