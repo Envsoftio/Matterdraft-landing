@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { generateKeyPairSync, randomUUID, verify } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ import {
   modelRegistryIds,
   setModelAvailability,
 } from '../server/utils/ai-models.ts'
-import { changeCatalogVariant, signedModelCatalog } from '../server/utils/ai-catalog.ts'
+import { changeCatalogVariant, publishedVariantCatalog } from '../server/utils/ai-catalog.ts'
 import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
 import { fetchAiArtifactMetadata } from '../server/utils/ai-artifact-metadata.ts'
 import {
@@ -418,17 +418,9 @@ test('Q8 cutover preserves existing tier settings and release-level reporting', 
   assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
 })
 
-test('signed catalog enforces independent approval and preserves v2 retirement and revocation', async (t) => {
+test('HTTPS catalogue publishes Q4 and Q5 and preserves independent approval and v2 revocation', async (t) => {
   const db = await database(t)
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
-  const pem = privateKey.export({ format: 'pem', type: 'pkcs8' })
-  const current = async (channel = 'stable') => {
-    const catalog = await signedModelCatalog(db, channel, pem, 'catalog-test')
-    const bytes = Buffer.from(catalog.payload, 'base64url')
-    assert.equal(catalog.keyId, 'catalog-test')
-    assert.ok(verify(null, bytes, publicKey, Buffer.from(catalog.signature, 'base64url')))
-    return JSON.parse(bytes)
-  }
+  const current = (channel) => publishedVariantCatalog(db, channel)
   const baseline = await publishedModelCatalog(db)
   const initial = await current()
   assert.equal(initial.version, 3)
@@ -495,6 +487,38 @@ test('signed catalog enforces independent approval and preserves v2 retirement a
     default: 2048,
   })
   assert.deepEqual(await publishedModelCatalog(db), baseline)
+  assert.equal(live.releases.find((release) => release.sha256 === sha256).quantization, 'Q4_K_M')
+  assert.equal(live.releases.find((release) => release.sha256 === sha256).download_enabled, true)
+
+  const q5 = 'd'.repeat(64)
+  await changeAiModel(db, 'u', {
+    ...model,
+    id: 'q5-fixture',
+    artifact: {
+      ...model.artifact,
+      sha256: q5,
+      url: model.artifact.url.replace('Q4_K_M', 'Q5_K_M'),
+    },
+  })
+  const q5Variant = await changeCatalogVariant(db, 'u', {
+    ...profile,
+    modelId: 'q5-fixture',
+    channel: 'pilot',
+    quantization: 'Q5_K_M',
+    evaluation: 'Pilot review',
+  })
+  await changeCatalogVariant(db, 'other', { ...approval, id: q5Variant.id })
+  await changeCatalogVariant(db, 'u', {
+    id: q5Variant.id,
+    action: 'catalog_publish',
+    reason: 'Pilot approval complete',
+  })
+  assert.ok(!(await current()).releases.some((release) => release.sha256 === q5))
+  assert.equal(
+    (await current('pilot')).releases.find((release) => release.sha256 === q5).quantization,
+    'Q5_K_M',
+  )
+  assert.deepEqual(await publishedModelCatalog(db), baseline)
   const legacy = baseline.models.find((release) => release.tier === 'balanced')
   const [legacyVariant] = (
     await db.execute({
@@ -538,7 +562,16 @@ test('signed catalog enforces independent approval and preserves v2 retirement a
     !(await publishedModelCatalog(db)).models.some((release) => release.sha256 === legacy.sha256),
   )
   assert.ok(!(await modelCatalog(db)).models.some((release) => release.sha256 === legacy.sha256))
-  assert.deepEqual(await current(), revoked)
+  await changeCatalogVariant(db, 'u', {
+    id,
+    action: 'catalog_revoke',
+    reason: 'Withdraw Q4 weights',
+  })
+  const final = await current()
+  assert.ok(final.revoked.some((entry) => entry.sha256 === sha256))
+  assert.ok(!final.releases.some((release) => release.sha256 === sha256))
+  assert.ok(!(await current('pilot')).releases.some((release) => release.sha256 === sha256))
+  assert.deepEqual(await current(), final)
 })
 
 test('solo approval is confined to pilot variants and is audited', async (t) => {

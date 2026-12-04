@@ -1,4 +1,4 @@
-import { createPrivateKey, randomUUID, sign } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Client } from '@libsql/client'
 import { applicationFailure } from './application-error.ts'
 import { listAiModels, validatePublication, desktopTier } from './ai-model-registry.ts'
@@ -262,7 +262,7 @@ export async function changeCatalogVariant(
       }
       if (action !== 'catalog_approve') {
         await tx.execute({
-          sql: 'UPDATE ai_catalog_head SET sequence = sequence + 1, issued_at = max(issued_at + 1, ?), rollback_from = NULL WHERE id = 1',
+          sql: 'UPDATE ai_catalog_head SET sequence = sequence + 1, issued_at = max(issued_at + 1, ?) WHERE id = 1',
           args: [now],
         })
       }
@@ -287,32 +287,11 @@ export async function changeCatalogVariant(
   }
 }
 
-// The server signs UTF-8 JSON with sorted object keys. Clients verify these exact bytes.
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value).filter(([, entry]) => entry !== undefined)
-    return `{${entries
-      .sort(([a], [b]) => (a < b ? -1 : Number(a > b)))
-      .map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`)
-      .join(',')}}`
-  }
-  return JSON.stringify(value)
-}
-
-export async function signedModelCatalog(
-  db: Client,
-  channelInput: unknown,
-  pem = process.env.CASEPACKET_CATALOG_SIGNING_KEY,
-  keyId = process.env.CASEPACKET_CATALOG_SIGNING_KEY_ID,
-) {
+export async function publishedVariantCatalog(db: Client, channelInput: unknown = 'stable') {
   const channel = catalogChannel(channelInput)
-  if (!pem || !keyId || !/^[\w.-]{1,80}$/.test(keyId)) applicationFailure(503)
-  const key = createPrivateKey(pem.replaceAll('\\n', '\n'))
-  if (key.asymmetricKeyType !== 'ed25519') applicationFailure(503)
   const [head, releases, revoked] = await db.batch(
     [
-      'SELECT sequence, issued_at, rollback_from FROM ai_catalog_head WHERE id = 1',
+      'SELECT sequence, issued_at FROM ai_catalog_head WHERE id = 1',
       {
         sql: `SELECT v.*, r.bytes, r.revision, r.source_url, r.license,
         v.state = 'published' AND coalesce(a.enabled, 0) = 1 AND (v.legacy = 0 OR
@@ -329,34 +308,27 @@ export async function signedModelCatalog(
     'read',
   )
   if (!head?.rows[0] || !releases || !revoked) applicationFailure(503)
-  const payload = Buffer.from(
-    canonical({
-      version: 3,
-      channel,
-      sequence: head.rows[0].sequence,
-      issuedAt: head.rows[0].issued_at,
-      rollbackFrom: head.rows[0].rollback_from ?? undefined,
-      releases: releases.rows.map((row) => ({
-        tier: row.tier,
-        name: row.name,
-        revision: row.revision,
-        bytes: row.bytes,
-        sha256: row.sha256,
-        url: row.source_url,
-        license: row.license,
-        state: row.state,
-        download_enabled: row.downloadable === 1,
-        platform: row.platform,
-        backend: row.backend,
-        quantization: row.quantization,
-        ...JSON.parse(String(row.profile)),
-      })),
-      revoked: revoked.rows.map((row) => ({ sha256: row.sha256, replacement: row.replacement })),
-    }),
-  )
   return {
-    keyId,
-    payload: payload.toString('base64url'),
-    signature: sign(null, payload, key).toString('base64url'),
+    version: 3,
+    channel,
+    sequence: head.rows[0].sequence,
+    issuedAt: head.rows[0].issued_at,
+    releases: releases.rows.map((row) => ({
+      tier: row.tier,
+      name: row.name,
+      revision: row.revision,
+      bytes: row.bytes,
+      sha256: row.sha256,
+      url: row.source_url,
+      license: row.license,
+      state: row.state,
+      download_enabled: row.downloadable === 1,
+      platform: row.platform,
+      backend: row.backend,
+      quantization: row.quantization,
+      legacy: row.legacy === 1,
+      ...JSON.parse(String(row.profile)),
+    })),
+    revoked: revoked.rows.map((row) => ({ sha256: row.sha256, replacement: row.replacement })),
   }
 }
