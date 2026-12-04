@@ -427,3 +427,28 @@ Checkout accepts test credentials only. Live collection requires desktop grant e
 Under **Licence plans → Coupon offers**, a super admin can save a draft, publish its code, edit its terms, or pause it. Each offer has a fixed rupee discount. Optional restrictions cover the plan, account type, exact access duration, first purchase or returning customers, dates and maximum redemptions.
 
 Customers enter the code in **Plans & billing**. The portal applies the larger of the coupon and prepaid discounts to the term. The payable amount stays at or above ₹1. An accepted checkout reserves a redemption until its payment is confirmed or its payment link is reconciled as expired or cancelled. Pausing an offer blocks new applications and keeps the amounts on existing payment links.
+
+## December release verification
+
+Run the release journeys against a fresh loopback portal using a disposable SQLite database migrated through `0050`. Enable local reporting intake and trials. Leave checkout credentials unset. Use the same synthetic Ed25519 signing key as the loopback server. Browser verification uses Chrome and the desktop checkout's installed Playwright package.
+
+```sh
+CASEPACKET_PORTAL_CHECK_URL=http://127.0.0.1:3015 \
+CASEPACKET_PORTAL_CHECK_DATABASE=file:/private/tmp/release-verification/portal.db \
+CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY="$(cat /private/tmp/release-verification/signing.pem)" \
+PLAYWRIGHT_MODULE_PATH="$(pwd)/../casepacket_app/frontend/node_modules/playwright/index.mjs" \
+CHROME_EXECUTABLE='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
+node scripts/verify-portal.mjs --release
+```
+
+A paid webhook can arrive after staff have granted a term while the payment link is open. If the purchase period would overlap a current or scheduled term, billing records the purchased access period starting after the latest already scheduled, valid term. The full purchased calendar duration starts then. The staff term and its seats continue until its end. Reconciliation writes the purchase and its single term together. The signed synthetic webhook tests replace the provider call with a captured-payment fixture.
+
+See the [December release checklist](release-checklist-2026-12.md) and [Razorpay readiness](razorpay-readiness.md) for owner actions.
+
+### Results on macOS, 5 December 2026
+
+- **Portal checks.** Typecheck, 90 tests, the isolated `.nuxt-verify` build and formatting passed. Signed webhook tests cover an accepted payment, replay, rejected signature, an overlapping staff term and v4 grant issuance.
+- **Portal browser and HTTP.** Four release groups passed on a disposable database with migrations through `0050`. They cover both staff term screens, grant and extension, reduction refusal with occupied seats, revocation, the exact billing expiry shown in IST, and the contact action. Real OAuth and desktop routes exercised v3 trial compatibility, v4 term activation and refresh, seat reassignment, trial and paid computer limits, replacement, and failed refresh after revocation. The revoked term's previously issued grant still verified with its signature and unexpired deadline. The browser checks covered 390-pixel staff and billing views. An incidental development-homepage hydration mismatch in the early-access form was observed when fixture sign-ups redirected there. The release harness now uses the normal sign-in callback for verification.
+- **Reporting.** The desktop notice browser test confirmed the bridge calls for a rendered notice and withdrawal. Rust tests confirmed that queued reports wait for the persisted notice, legacy and explicit settings can upload, and withdrawal and deletion bypass the gate. The portal accepted a synthetic job packet and showed one additional completed job and active account. Diagnostics did not increase real-use coverage. Intake rejected packets containing document or matter IDs, filename, path, prompt or output fields, and rejected a later upload after portal withdrawal. The fixture used only the protocol's synthetic account, installation, event and job IDs. The portal journey posted fixtures directly. A native AI job and capture of its own outgoing packet remain to be verified.
+- **Desktop checks.** The reporting-enabled Tauri run passed 136 tests with 31 ignored. The frontend build and 90 unit tests passed. Three focused Chromium tests passed for reporting, read-only admission after offline expiry and the current Key Information entry point. The app compiled and launched via `./dev.sh --local-trial` against the separate loopback portal. A temporary local app wrapper made the debug window accessible and reached the native “Complete sign-in in your browser” state. The macOS authentication form was unavailable to automation. Sign-in completion, workspace choice, PIN entry, staff-term write access, Settings expiry and next online check, expired-session read access and clock rollback remain for the packaged staging round trip.
+- **Known failures.** The preparation-draft browser test timed out looking for a dialog named **Key information**. The click took the document-inspector route, which has been the production behavior since desktop commit `1326cf2`, an ancestor of the first reporting integration commit. The failure snapshot showed the inspector action. The test still expects the earlier dialog, so it was left for the AI rebuild. The Rust core suite reproduced the pre-existing HEIC/TIFF primary-colour assertion, with 392 passed, one failed and eight ignored. The assertion was left as-is.

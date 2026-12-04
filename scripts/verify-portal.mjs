@@ -1,6 +1,13 @@
 // Opt-in route/browser verification. Never points at a hosted database or sends SMTP.
 import assert from 'node:assert/strict'
-import { createHash, randomUUID } from 'node:crypto'
+import {
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  randomUUID,
+  sign,
+  verify,
+} from 'node:crypto'
 import { readFile, readdir, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -86,7 +93,11 @@ async function screen(person, path, name, width = 390, height = 844) {
   await hydrated(person.page)
   await person.page.locator('.portal, .portal-auth, main.sign-in').waitFor()
   await person.page.evaluate(() => document.fonts.ready)
-  await person.page.screenshot({ path: `${directory}/${name}-${width}.png`, fullPage: true })
+  await person.page.screenshot({
+    path: `${directory}/${name}-${width}.png`,
+    fullPage: true,
+    animations: 'disabled',
+  })
   assert.ok(
     await person.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     `Page overflow: ${name}`,
@@ -135,7 +146,19 @@ async function person(name, { ui = false, invitationToken, browserSignIn = true 
   const page = await context.newPage()
   page.on('pageerror', (error) => browserErrors.push(error.name))
   page.on('console', (message) => {
-    if (/hydration.*mismatch/i.test(message.text())) browserErrors.push('HydrationMismatch')
+    if (!/hydration.*mismatch/i.test(message.text())) return
+    if (process.argv.includes('--release')) {
+      const route = new URL(page.url()).pathname.replace(
+        /\/(?:[a-zA-Z0-9_-]{16,})(?=\/|$)/g,
+        '/[id]',
+      )
+      const detail =
+        message.text().match(/Hydration [a-z ]+ mismatch/i)?.[0] || 'Hydration mismatch'
+      const components = [...message.text().matchAll(/at <([A-Z][a-zA-Z0-9]+)(?:[ >])/g)]
+      browserErrors.push(
+        [route, detail, ...components.slice(0, 3).map((entry) => entry[1])].join(' '),
+      )
+    } else browserErrors.push('HydrationMismatch')
   })
   const result = { context, page, name, email: `${name.toLowerCase()}-${run}@example.test` }
   const invitationPath = invitationToken ? `/invite/${invitationToken}` : undefined
@@ -153,7 +176,12 @@ async function person(name, { ui = false, invitationToken, browserSignIn = true 
     await page.getByRole('button', { name: 'Resend verification link' }).click()
     await page.getByRole('status').waitFor()
   } else
-    await api(result, '/api/auth/sign-up/email', 'POST', { name, email: result.email, password })
+    await api(result, '/api/auth/sign-up/email', 'POST', {
+      name,
+      email: result.email,
+      password,
+      ...(process.argv.includes('--release') ? { callbackURL: '/sign-in' } : {}),
+    })
   // Assert DB identity before any fixture updates; this proves server/database isolation.
   const record = await db.execute({
     sql: 'SELECT id FROM user WHERE email = ?',
@@ -288,9 +316,257 @@ async function desktopSignIn(
         role: row.role,
       })),
     )
+    return body.access_token
   } finally {
     await desktop.dispose()
   }
+}
+
+async function verifyRelease() {
+  const owner = await person('ReleaseOwner')
+  const first = await person('ReleaseMember')
+  const second = await person('ReleasePeer')
+  const staff = await person('ReleaseStaff', { browserSignIn: false })
+  await db.execute({
+    sql: "INSERT INTO staff_access (user_id, role, active, created_at) VALUES (?, 'super_admin', 1, ?)",
+    args: [staff.id, Date.now()],
+  })
+  await signIn(staff, '/internal/overview')
+  const personal = owner.accounts[0].id
+  const { accountId: organisation } = await api(owner, '/api/membership/organisations', 'POST', {
+    name: 'Synthetic release workspace',
+  })
+  for (const member of [first, second]) {
+    const token = await invite(owner, member, organisation)
+    await api(member, '/api/membership/invitations/' + token, 'POST', { action: 'accept' })
+  }
+
+  const localDate = (offset) => {
+    const date = new Date(Date.now() + offset)
+    return new Date(date - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+  }
+  const day = 86_400_000
+  async function staffTerm(account, path, seats) {
+    await screen(staff, path, 'staff-term-' + (seats === 1 ? 'personal' : 'organisation'))
+    const heading = seats === 1 ? 'Licence terms for ' + owner.accounts[0].name : 'Licence terms'
+    const page = staff.page.locator('section').filter({
+      has: staff.page.getByRole('heading', { name: heading, exact: true }),
+    })
+    async function confirm(revoke = false) {
+      await page.getByLabel('Reason', { exact: true }).fill('Synthetic release verification')
+      await page.getByRole('button', { name: 'Review change', exact: true }).click()
+      await page
+        .getByRole('button', {
+          name: revoke ? 'Confirm revocation' : 'Confirm licence term',
+        })
+        .click()
+    }
+    async function termId() {
+      const { terms } = await api(staff, '/api/internal/licence-terms/' + account)
+      return terms.find((term) => !term.revokedAt).id
+    }
+    if (seats > 1) await page.getByLabel('Seats', { exact: true }).fill(String(seats))
+    await page.getByLabel('Start in your device time zone').fill(localDate(-day))
+    await page.getByLabel('End in your device time zone').fill(localDate(20 * day))
+    await page.getByLabel('Reference', { exact: true }).fill('RELEASE-VERIFY')
+    await confirm()
+    await page.getByText('Licence term saved.', { exact: true }).waitFor()
+    await page.getByLabel(/^Action/).selectOption('revise')
+    await page.getByLabel(/^Term/).selectOption(await termId())
+    const extendedEnd = localDate(25 * day)
+    await page.getByLabel('End in your device time zone').fill(extendedEnd)
+    await confirm()
+    await page.getByText('Licence term saved.', { exact: true }).waitFor()
+    await screen(owner, '/a/' + account + '/billing', 'billing-' + seats)
+    const licence = owner.page.getByRole('region', { name: 'Current licence' })
+    const paidThrough = await licence.locator('time').getAttribute('datetime')
+    assert.equal(Date.parse(paidThrough), Date.parse(extendedEnd))
+    await licence.getByText(new RegExp('IST\\. ' + seats + ' seats?\\.')).waitFor()
+    await owner.page.getByRole('link', { name: 'Contact us about a licence' }).waitFor()
+    assert.equal(await owner.page.getByRole('button', { name: /checkout/i }).count(), 0)
+    return {
+      async refuseReduction() {
+        await page.getByLabel(/^Action/).selectOption('revise')
+        await page.getByLabel(/^Term/).selectOption(await termId())
+        await page.getByLabel('Seats', { exact: true }).fill('1')
+        const response = staff.page.waitForResponse(
+          (item) =>
+            item.url().endsWith('/api/internal/licence-terms/' + account) &&
+            item.request().method() === 'POST',
+        )
+        await confirm()
+        assert.equal((await response).status(), 409)
+        await page.getByRole('button', { name: 'Edit', exact: true }).click()
+      },
+      async revoke() {
+        await page.getByLabel(/^Action/).selectOption('revoke')
+        await page.getByLabel(/^Term/).selectOption(await termId())
+        await confirm(true)
+        await page.getByText('Licence revoked.', { exact: true }).waitFor()
+      },
+    }
+  }
+
+  await api(owner, '/api/webhooks/razorpay', 'POST', { event: 'payment_link.paid' }, 403, {
+    'x-razorpay-signature': '0'.repeat(64),
+  })
+  const desktop = await api(staff, '/api/internal/desktop-client')
+  for (const customer of [owner, first, second]) {
+    customer.token = await desktopSignIn(customer, desktop)
+  }
+  const post = (customer, route, data, status = 200) =>
+    api(customer, '/api/desktop/' + route, 'POST', data, status, {
+      Authorization: 'Bearer ' + customer.token,
+    })
+  async function licence(customer, accountId, action, key) {
+    const { x: publicKey } = key.publicKey.export({ format: 'jwk' })
+    const { challengeId, payload } = await post(customer, 'licence/challenge', {
+      accountId,
+      publicKey,
+      platform: 'macos-arm64',
+    })
+    const signature = sign(null, Buffer.from(payload), key.privateKey).toString('base64url')
+    return post(customer, 'licence', { accountId, action, computer: { challengeId, signature } })
+  }
+  const keys = Array.from({ length: 3 }, () => generateKeyPairSync('ed25519'))
+  function claims(grant, version) {
+    const [header, payload, signature] = grant.split('.')
+    const key = createPublicKey(process.env.CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY)
+    assert.ok(
+      verify(null, Buffer.from(header + '.' + payload), key, Buffer.from(signature, 'base64url')),
+    )
+    const body = JSON.parse(Buffer.from(payload, 'base64url'))
+    assert.equal(body.version, version)
+    assert.ok(body.exp * 1000 > Date.now())
+    return body
+  }
+
+  const oldTrial = await post(second, 'trial', {
+    accountId: second.accounts[0].id,
+    action: 'activate',
+    grantVersion: 3,
+  })
+  assert.equal(oldTrial.status, 'active')
+  claims(oldTrial.grant, 3)
+  const trial = await licence(second, second.accounts[0].id, 'activate', keys[0])
+  assert.equal(claims(trial.grant, 4).kind, 'trial')
+  assert.equal(
+    (await licence(second, second.accounts[0].id, 'activate', keys[1])).status,
+    'computer_limit',
+  )
+  note('Legacy v3 trial, v4 trial and second-computer refusal')
+
+  const paid = await staffTerm(personal, '/internal/customers/' + owner.id, 1)
+  const activated = await licence(owner, personal, 'activate', keys[0])
+  assert.equal(claims(activated.grant, 4).kind, 'licence')
+  assert.equal((await licence(owner, personal, 'refresh', keys[0])).status, 'active')
+  assert.equal((await licence(owner, personal, 'activate', keys[1])).status, 'active')
+  assert.equal((await licence(owner, personal, 'activate', keys[2])).status, 'computer_limit')
+  const computerRoute = '/api/accounts/' + personal + '/computers'
+  const { computers } = await api(owner, computerRoute)
+  await api(owner, computerRoute, 'POST', { computerId: computers[0].id })
+  assert.equal((await licence(owner, personal, 'activate', keys[2])).status, 'active')
+  await paid.revoke()
+  assert.equal((await licence(owner, personal, 'refresh', keys[2])).status, 'term_ended')
+  claims(activated.grant, 4)
+  note(
+    'Personal grant, extension, billing, refresh, computer removal and replacement, and revocation',
+  )
+
+  const firm = await staffTerm(organisation, '/internal/organisations/' + organisation, 2)
+  const seats = '/api/accounts/' + organisation + '/licence-seats'
+  await api(owner, seats, 'POST', { action: 'assign', userId: owner.id })
+  await api(owner, seats, 'POST', { action: 'assign', userId: first.id })
+  await firm.refuseReduction()
+  assert.equal(
+    claims((await licence(first, organisation, 'activate', keys[0])).grant, 4).kind,
+    'licence',
+  )
+  assert.equal((await licence(second, organisation, 'activate', keys[0])).status, 'no_seat')
+  await api(owner, seats, 'POST', {
+    action: 'reassign',
+    userId: second.id,
+    previousUserId: first.id,
+  })
+  assert.equal(
+    (await licence(first, organisation, 'refresh', keys[0])).status,
+    'assignment_removed',
+  )
+  assert.equal((await licence(second, organisation, 'activate', keys[0])).status, 'active')
+  await firm.revoke()
+  note('Organisation grant, extension, billing, reduction refusal, reassignment and revocation')
+
+  const installationId = randomUUID()
+  const base = { accountId: personal, installationId }
+  const sendReport = (body, status) => post(owner, 'ai-reporting', { ...base, ...body }, status)
+  const consent = await sendReport({ action: 'enroll' })
+  assert.equal(consent.defaultEnrollment, true)
+  await screen(owner, '/a/' + personal + '/ai-reporting', 'reporting-default')
+  await owner.page.getByText('On by default', { exact: true }).waitFor()
+  const { consentVersion } = consent
+  const hour = Math.floor(Date.now() / 3_600_000)
+  const diagnostic = { id: randomUUID(), kind: 'test_passed', hour, model: 'essential' }
+  const report = (events, status) =>
+    sendReport({ action: 'report', consentVersion, events }, status)
+  const metrics = () => api(staff, '/api/internal/ai-analytics')
+  const before = await metrics()
+  await report([diagnostic])
+  assert.equal((await metrics()).coverage.activeSevenDays, before.coverage.activeSevenDays)
+  const job = { jobId: randomUUID(), feature: 'AI-05' }
+  const requested = { id: randomUUID(), kind: 'job_requested', hour, job }
+  const terminal = {
+    id: randomUUID(),
+    kind: 'job_terminal',
+    hour,
+    model: 'essential',
+    job: {
+      ...job,
+      outcome: 'completed',
+      durationMs: 800,
+      executed: true,
+      usedModels: ['essential'],
+    },
+  }
+  for (const key of ['documentId', 'matterId', 'filename', 'path', 'prompt', 'output']) {
+    await report([{ ...terminal, job: { ...terminal.job, [key]: true } }], 422)
+  }
+  assert.deepEqual((await report([requested, terminal])).accepted, [requested.id, terminal.id])
+  const { coverage, features } = await metrics()
+  assert.equal(coverage.activeSevenDays, before.coverage.activeSevenDays + 1)
+  const feature = features.find(({ feature }) => feature === 'AI-05')
+  const previous = before.features.find(({ feature }) => feature === 'AI-05')
+  for (const metric of ['requested', 'completed', 'executed']) {
+    assert.equal(feature[metric], (previous?.[metric] ?? 0) + 1)
+  }
+  await screen(staff, '/internal/ai-analytics', 'reporting-metrics', 1280)
+  await staff.page.getByRole('heading', { name: 'AI analytics', exact: true }).waitFor()
+  await sendReport({
+    action: 'consent',
+    enabled: true,
+    featureActivity: true,
+    explicitChoice: true,
+  })
+  await owner.page.reload()
+  await owner.page.getByText('Turned on by you', { exact: true }).waitFor()
+  await owner.page.getByRole('button', { name: 'Turn off AI reporting' }).click()
+  await owner.page.getByText('Your AI reporting is off.').waitFor()
+  await report([{ ...diagnostic, id: randomUUID() }], 403)
+  note(
+    'Synthetic reporting intake, analytics counts and coverage, enrollment labels and portal withdrawal',
+  )
+}
+
+if (process.argv.includes('--release')) {
+  try {
+    await verifyRelease()
+    assert.equal((await db.execute('PRAGMA foreign_key_check')).rows.length, 0)
+    assert.deepEqual(browserErrors, [], 'Uncaught browser errors')
+    console.log(`Completed ${evidence.length} release verification groups`)
+  } finally {
+    await browser.close()
+    db.close()
+  }
+  process.exit(0)
 }
 
 try {
