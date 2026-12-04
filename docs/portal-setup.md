@@ -62,6 +62,8 @@ An expired desktop session leaves the local workspace available through its veri
 
 Offline verification, 5 December 2026. The macOS Tauri suite passed 129 tests, including saved workspace restore after removing an expired login, a restarted clock behind the protected record, the five-minute tolerance and a simulated sleep interval. The frontend build, 90 unit tests and three focused account and offline browser journeys passed. Physical sleep, reboot and timezone change on a packaged app remain unverified.
 
+The current macOS desktop stores portal credentials, trial and licence grants, the offline account record and the installation signing key in private `0600` files under app data. They are outside workspace folders and backups. Ad hoc builds use these files without Keychain prompts. The Developer ID migration and signed-update qualification are tracked in ONB-10. [Desktop onboarding tasks](../TASKS_DESKTOP_ONBOARDING.md)
+
 ### Signed desktop model catalogue
 
 Apply `0050_signed_model_catalog` after `0049_licence_computers`. The migration carries forward published Apple Silicon variants and their existing download controls. The version 2 response keeps its field names and Q8_0 compatibility filter.
