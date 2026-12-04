@@ -81,8 +81,12 @@ const desktopModelNames = {
 export async function publishedModelCatalog(db: Client, includeModelIds = false) {
   const { rows } = await db.execute(`WITH releases AS (${desktopReleases})
     SELECT r.desktop_tier AS tier, r.revision, r.bytes, r.sha256,
-      r.source_url AS url, r.release_rank = 1 AND coalesce(a.enabled, 0) = 1 AS download_enabled
+      r.source_url AS url, r.release_rank = 1 AND coalesce(v.state, 'published') = 'published'
+        AND coalesce(a.enabled, 0) = 1 AS download_enabled
     FROM releases r LEFT JOIN ai_model_availability a ON a.model_id = r.model_id
+    LEFT JOIN ai_catalog_variant v ON v.sha256 = r.sha256 AND v.platform = 'macos-arm64'
+      AND v.channel = 'stable' AND v.backend = CASE WHEN r.desktop_tier = 'search' THEN 'cpu' ELSE 'metal' END
+    WHERE NOT EXISTS (SELECT 1 FROM ai_catalog_revocation x WHERE x.sha256 = r.sha256)
     ORDER BY r.desktop_published_at DESC, r.sha256`)
   return {
     version: 2,
@@ -212,16 +216,11 @@ const maximumModelBytes = {
   search: gib / 2,
 } satisfies Record<BuiltInModelTier, number>
 
-function desktopTier(value: unknown): value is BuiltInModelTier {
+export function desktopTier(value: unknown): value is BuiltInModelTier {
   return typeof value === 'string' && Object.hasOwn(maximumModelBytes, value)
 }
 
-function validateTierArtifact(artifact: ModelArtifact, tier: BuiltInModelTier) {
-  if (tier !== 'search' && !/[-.]q8-0$/.test(artifactModelId(artifact.url))) applicationFailure(422)
-}
-
-function validatePublication(artifact: ModelArtifact, tier: BuiltInModelTier) {
-  validateTierArtifact(artifact, tier)
+export function validatePublication(artifact: ModelArtifact, tier: BuiltInModelTier) {
   const url = new URL(artifact.url)
   if (
     url.origin !== 'https://huggingface.co' ||
@@ -240,8 +239,7 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
   const builtInEntry = builtInAiModels.find(({ tier }) => modelRegistryIds[tier] === id)
   const builtIn = builtInEntry?.model
   const action = input.action
-  if (action !== 'create' && action !== 'edit' && action !== 'downloads' && action !== 'publish')
-    applicationFailure(422)
+  if (action !== 'create' && action !== 'edit' && action !== 'downloads') applicationFailure(422)
   if (action === 'downloads' && typeof input.enabled !== 'boolean') applicationFailure(422)
   const now = Date.now()
   const tx = await db.transaction('write')
@@ -252,7 +250,7 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
       applicationFailure(action === 'create' ? 409 : 404)
     }
     let event: string
-    let eventDetail = '{}'
+    const eventDetail = '{}'
     if (action === 'downloads') {
       const enabled = Number(input.enabled)
       const result = await tx.execute({
@@ -267,57 +265,6 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
         return { id }
       }
       event = enabled ? 'ai_model.enable_downloads' : 'ai_model.disable_downloads'
-    } else if (action === 'publish') {
-      if (input.version !== Number(existing?.revision ?? 0)) applicationFailure(409)
-      const { rows } = await tx.execute({
-        sql: `SELECT * FROM ai_model_release WHERE model_id = ?
-          AND desktop_tier IS NOT NULL ORDER BY desktop_published_at DESC LIMIT 1`,
-        args: [id],
-      })
-      const current = rows[0]
-      const tier = builtInEntry?.tier ?? current?.desktop_tier ?? input.tier
-      if (!desktopTier(tier) || (input.tier !== undefined && input.tier !== tier))
-        applicationFailure(422)
-      const name = field(existing?.name ?? builtIn?.name, 80)
-      const artifact = existing?.artifact_url
-        ? artifactFields(storedArtifact(existing))
-        : builtIn && builtInArtifact(builtIn)
-      if (!artifact) applicationFailure(422)
-      validatePublication(artifact, tier)
-      if (
-        current?.desktop_name === name &&
-        JSON.stringify(releaseArtifact(current)) === JSON.stringify(artifact)
-      ) {
-        await tx.commit()
-        return { id }
-      }
-      const result = await tx.execute({
-        sql: `INSERT INTO ai_model_release (sha256, model_id, revision, bytes, source_url, license,
-          first_published_at, desktop_tier, desktop_name, desktop_published_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
-            max(?, (SELECT coalesce(max(desktop_published_at), 0) + 1 FROM ai_model_release)))
-          ON CONFLICT(sha256) DO UPDATE SET revision = excluded.revision,
-            source_url = excluded.source_url, license = excluded.license,
-            first_published_at = coalesce(ai_model_release.first_published_at, excluded.first_published_at),
-            desktop_tier = excluded.desktop_tier, desktop_name = excluded.desktop_name,
-            desktop_published_at = excluded.desktop_published_at
-          WHERE ai_model_release.model_id = excluded.model_id AND ai_model_release.bytes = excluded.bytes`,
-        args: [
-          artifact.sha256,
-          id,
-          artifact.revision,
-          artifact.bytes,
-          artifact.url,
-          artifact.license,
-          now,
-          tier,
-          name,
-          now,
-        ],
-      })
-      if (!result.rowsAffected) applicationFailure(409)
-      event = 'ai_model.publish_release'
-      eventDetail = JSON.stringify({ tier, sha256: artifact.sha256 })
     } else {
       const version = Number(existing?.revision ?? 0)
       if (action === 'edit' && input.version !== version) applicationFailure(409)
@@ -326,7 +273,6 @@ export async function changeAiModel(db: Client, actor: string, input: Record<str
       let artifact = existing?.artifact_url ? storedArtifact(existing) : null
       if (!builtIn || Object.hasOwn(input, 'artifact')) {
         artifact = artifactFields(input.artifact)
-        if (builtInEntry) validateTierArtifact(artifact, builtInEntry.tier)
       }
       await tx.execute({
         sql: `INSERT INTO ai_model (id, name, mode, artifact_url, artifact_revision, artifact_bytes,

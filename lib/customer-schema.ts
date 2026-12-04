@@ -735,6 +735,71 @@ export const aiModelRelease = sqliteTable('ai_model_release', {
   desktopPublishedAt: integer('desktop_published_at'),
 })
 
+export const aiCatalogHead = sqliteTable(
+  'ai_catalog_head',
+  {
+    id: integer('id').primaryKey(),
+    sequence: integer('sequence').notNull(),
+    issuedAt: integer('issued_at').notNull(),
+    rollbackFrom: integer('rollback_from'),
+  },
+  (table) => [check('ai_catalog_head_singleton', sql`${table.id} = 1`)],
+)
+
+export const aiCatalogVariant = sqliteTable(
+  'ai_catalog_variant',
+  {
+    id: text('id').primaryKey(),
+    modelId: text('model_id').notNull(),
+    sha256: text('sha256')
+      .notNull()
+      .references(() => aiModelRelease.sha256),
+    tier: text('tier').notNull(),
+    name: text('name').notNull(),
+    platform: text('platform').notNull(),
+    backend: text('backend', { enum: ['metal', 'cpu', 'vulkan'] }).notNull(),
+    quantization: text('quantization', {
+      enum: ['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'IQ4_XS'],
+    }).notNull(),
+    profile: text('profile').notNull(),
+    channel: text('channel', { enum: ['pilot', 'stable'] }).notNull(),
+    state: text('state', {
+      enum: ['draft', 'approved', 'published', 'retired', 'revoked'],
+    }).notNull(),
+    legacy: integer('legacy').notNull().default(0),
+    author: text('author').references(() => user.id),
+    approvedBy: text('approved_by').references(() => user.id),
+    publishedAt: integer('published_at'),
+  },
+  (table) => [
+    uniqueIndex('ai_catalog_variant_release_device_channel').on(
+      table.sha256,
+      table.tier,
+      table.platform,
+      table.backend,
+      table.channel,
+    ),
+    check('ai_catalog_variant_backend', sql`${table.backend} IN ('metal', 'cpu', 'vulkan')`),
+    check(
+      'ai_catalog_variant_quantization',
+      sql`${table.quantization} IN ('Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'IQ4_XS')`,
+    ),
+    check('ai_catalog_variant_profile', sql`json_valid(${table.profile})`),
+    check('ai_catalog_variant_channel', sql`${table.channel} IN ('pilot', 'stable')`),
+    check(
+      'ai_catalog_variant_state',
+      sql`${table.state} IN ('draft', 'approved', 'published', 'retired', 'revoked')`,
+    ),
+  ],
+)
+
+export const aiCatalogRevocation = sqliteTable('ai_catalog_revocation', {
+  sha256: text('sha256')
+    .primaryKey()
+    .references(() => aiModelRelease.sha256),
+  replacement: text('replacement').references(() => aiCatalogVariant.id),
+})
+
 export const aiCompatibleProfile = sqliteTable(
   'ai_compatible_profile',
   {

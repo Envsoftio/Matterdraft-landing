@@ -106,7 +106,7 @@ function pageReports(offset: number) {
     :pending="pending"
     name="portal"
     title="AI models"
-    description="Manage approved models and review reports from consenting devices."
+    description="Manage approved models and review desktop reports."
   >
     <div class="portal-content">
       <div v-if="error" role="alert" class="portal-error">
@@ -114,6 +114,13 @@ function pageReports(offset: number) {
         <button type="button" class="portal-link ml-2" @click="refresh()">Try again</button>
       </div>
       <PortalAiModelRegistry v-else-if="data" :models="data.models" :refresh="refresh" />
+      <PortalAiCatalogVariants
+        v-if="data"
+        :models="data.models"
+        :variants="data.variants"
+        :solo-approval="data.soloApproval"
+        :refresh="refresh"
+      />
       <section
         v-if="data?.ocrRecovery"
         class="mt-6 border border-casepacket-rule p-4 sm:p-6"

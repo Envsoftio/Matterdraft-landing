@@ -112,19 +112,30 @@ export function canonicalModelRegistryId(id: string) {
 }
 
 export async function modelCatalog(db: Client, { legacySearch = false } = {}) {
-  const { rows } = await db.execute('SELECT model_id FROM ai_model_availability WHERE enabled = 1')
-  const enabled = new Set(rows.map(({ model_id }) => model_id))
+  const [availability, revocations] = await db.batch(
+    [
+      'SELECT model_id FROM ai_model_availability WHERE enabled = 1',
+      'SELECT sha256 FROM ai_catalog_revocation',
+    ],
+    'read',
+  )
+  if (!availability || !revocations) applicationFailure(503)
+  const enabled = new Set(availability.rows.map(({ model_id }) => model_id))
+  const revoked = new Set(revocations.rows.map(({ sha256 }) => sha256))
   return {
-    models: builtInAiModels.map(({ tier, model }) => {
+    models: builtInAiModels.flatMap(({ tier, model }) => {
       const artifact = tier === 'search' && legacySearch ? legacySearchModel : model
-      return {
-        tier,
-        revision: artifact.revision,
-        bytes: artifact.bytes,
-        sha256: artifact.sha256,
-        url: `${artifact.source}/resolve/${artifact.revision}/${artifact.filename}`,
-        download_enabled: enabled.has(modelRegistryIds[tier]),
-      }
+      if (revoked.has(artifact.sha256)) return []
+      return [
+        {
+          tier,
+          revision: artifact.revision,
+          bytes: artifact.bytes,
+          sha256: artifact.sha256,
+          url: `${artifact.source}/resolve/${artifact.revision}/${artifact.filename}`,
+          download_enabled: enabled.has(modelRegistryIds[tier]),
+        },
+      ]
     }),
   }
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomUUID, verify } from 'node:crypto'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,6 +17,7 @@ import {
   modelRegistryIds,
   setModelAvailability,
 } from '../server/utils/ai-models.ts'
+import { changeCatalogVariant, signedModelCatalog } from '../server/utils/ai-catalog.ts'
 import { runAiHealthAlerts } from '../lib/ai-health-alerts.ts'
 import { fetchAiArtifactMetadata } from '../server/utils/ai-artifact-metadata.ts'
 import {
@@ -417,77 +418,160 @@ test('Q8 cutover preserves existing tier settings and release-level reporting', 
   assert.deepEqual((await db.execute('PRAGMA foreign_key_check')).rows, [])
 })
 
-test('admin publishes a draft to the desktop catalog and keeps the earlier release for offline use', async (t) => {
+test('signed catalog enforces independent approval and preserves v2 retirement and revocation', async (t) => {
   const db = await database(t)
-  const id = 'review-fixture'
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const pem = privateKey.export({ format: 'pem', type: 'pkcs8' })
+  const current = async (channel = 'stable') => {
+    const catalog = await signedModelCatalog(db, channel, pem, 'catalog-test')
+    const bytes = Buffer.from(catalog.payload, 'base64url')
+    assert.equal(catalog.keyId, 'catalog-test')
+    assert.ok(verify(null, bytes, publicKey, Buffer.from(catalog.signature, 'base64url')))
+    return JSON.parse(bytes)
+  }
+  const baseline = await publishedModelCatalog(db)
+  const initial = await current()
+  assert.equal(initial.version, 3)
+  assert.equal(initial.releases.length, baseline.models.length)
   const revision = '1'.repeat(40)
   const sha256 = 'e'.repeat(64)
-  const first = {
-    id,
+  const model = {
+    id: 'review-fixture',
     action: 'create',
     name: 'Review fixture',
     mode: 'Review',
     artifact: {
       url: `https://huggingface.co/fixture/models/resolve/${revision}/review-Q4_K_M.gguf`,
       revision,
-      bytes: 12_000,
+      bytes: 12000,
       sha256,
       license: 'MIT',
     },
   }
-  const baseline = await publishedModelCatalog(db)
-  assert.equal(baseline.version, 2)
-  assert.equal(baseline.models.length, 6)
-  assert.ok(baseline.models.every((model) => !model.download_enabled))
-  await changeAiModel(db, 'u', first)
-  assert.deepEqual(await publishedModelCatalog(db), baseline)
-  const publish = { id, action: 'publish', tier: 'essential', version: 1 }
-  await assert.rejects(changeAiModel(db, 'u', { ...publish, version: 0 }), { code: 'CONFLICT' })
-  await assert.rejects(changeAiModel(db, 'u', publish), { code: 'INVALID_INPUT' })
-  first.artifact.url = first.artifact.url.replace('Q4_K_M', 'Q8_0')
-  await changeAiModel(db, 'u', { ...first, action: 'edit', version: 1 })
-  publish.version = 2
-  await changeAiModel(db, 'u', publish)
-  await changeAiModel(db, 'u', publish)
-  let [current] = (await publishedModelCatalog(db, true)).models
-  assert.deepEqual(current, {
-    tier: 'essential',
-    model_id: 'review-q8-0',
-    name: 'CasePacket AI Lite',
-    revision,
-    bytes: 12_000,
-    sha256,
-    url: first.artifact.url,
-    download_enabled: false,
-  })
-  await changeAiModel(db, 'u', { id, action: 'downloads', enabled: true })
-  const successor = 'c'.repeat(64)
-  const edit = {
-    ...first,
-    action: 'edit',
-    version: 2,
-    name: 'New review fixture',
-    artifact: { ...first.artifact, sha256: successor },
-  }
-  await changeAiModel(db, 'u', edit)
-  assert.equal((await publishedModelCatalog(db)).models[0].sha256, sha256)
-  await assert.rejects(changeAiModel(db, 'u', { ...publish, tier: 'search', version: 3 }), {
+  await changeAiModel(db, 'u', model)
+  await assert.rejects(changeAiModel(db, 'u', { id: model.id, action: 'publish' }), {
     code: 'INVALID_INPUT',
   })
-  await changeAiModel(db, 'u', { ...publish, version: 3 })
-  const { models } = await publishedModelCatalog(db)
-  current = models[0]
-  assert.equal(current.sha256, successor)
-  assert.equal(current.name, 'CasePacket AI Lite')
-  assert.equal(current.download_enabled, true)
-  const previous = models.find((model) => model.sha256 === sha256)
-  assert.equal(previous.name, 'CasePacket AI Lite')
-  assert.equal(previous.download_enabled, false)
-  assert.ok(!(await modelCatalog(db)).models.some((model) => model.sha256 === successor))
-  const { rows } = await db.execute(
-    "SELECT COUNT(*) AS total FROM audit_event WHERE event_type = 'ai_model.publish_release'",
+  const profile = {
+    action: 'catalog_draft',
+    modelId: model.id,
+    version: 1,
+    tier: 'balanced',
+    platform: 'macos-arm64',
+    backend: 'metal',
+    quantization: 'Q4_K_M',
+    channel: 'stable',
+    minimumRamGiB: 8,
+    hostBudgetGiB: 4,
+    gpuBudgetGiB: 1,
+    contextTokens: 2048,
+    minimumAppVersion: '0.1.0',
+    mirrors: ['https://models.example.test'],
+    reason: 'Candidate meets the review gate',
+  }
+  const undocumented = await changeCatalogVariant(db, 'u', { ...profile, channel: 'pilot' })
+  await assert.rejects(
+    changeCatalogVariant(db, 'other', {
+      id: undocumented.id,
+      action: 'catalog_approve',
+      reason: 'Reviewed',
+    }),
+    { code: 'INVALID_INPUT' },
   )
-  assert.equal(rows[0].total, 2)
+  const { id } = await changeCatalogVariant(db, 'u', { ...profile, evaluation: 'AIQ-52 run 8' })
+  assert.deepEqual(await current(), initial)
+  const approval = { id, action: 'catalog_approve', reason: 'Reviewed the evaluation' }
+  await assert.rejects(changeCatalogVariant(db, 'u', approval, true), { code: 'ACCESS_DENIED' })
+  await changeCatalogVariant(db, 'other', approval)
+  await changeCatalogVariant(db, 'u', {
+    id,
+    action: 'catalog_publish',
+    reason: 'Stable approval complete',
+  })
+  let live = await current()
+  assert.ok(live.sequence > initial.sequence)
+  assert.ok(live.issuedAt > initial.issuedAt)
+  assert.deepEqual(live.releases.find((variant) => variant.sha256 === sha256).contextProfiles, {
+    default: 2048,
+  })
+  assert.deepEqual(await publishedModelCatalog(db), baseline)
+  const legacy = baseline.models.find((release) => release.tier === 'balanced')
+  const [legacyVariant] = (
+    await db.execute({
+      sql: 'SELECT id FROM ai_catalog_variant WHERE sha256 = ?',
+      args: [legacy.sha256],
+    })
+  ).rows
+  await changeAiModel(db, 'u', {
+    id: modelRegistryIds.balanced,
+    action: 'downloads',
+    enabled: true,
+  })
+  assert.equal(
+    (await publishedModelCatalog(db)).models.find((release) => release.sha256 === legacy.sha256)
+      .download_enabled,
+    true,
+  )
+  await changeCatalogVariant(db, 'u', {
+    id: legacyVariant.id,
+    action: 'catalog_retire',
+    reason: 'Keeping installed copies working',
+  })
+  assert.equal(
+    (await publishedModelCatalog(db)).models.find((release) => release.sha256 === legacy.sha256)
+      .download_enabled,
+    false,
+  )
+  live = await current()
+  assert.equal(live.releases.find((entry) => entry.sha256 === legacy.sha256).state, 'retired')
+  await changeCatalogVariant(db, 'u', {
+    id: legacyVariant.id,
+    action: 'catalog_revoke',
+    reason: 'Withdraw old weights',
+    replacement: id,
+  })
+  const revoked = await current()
+  assert.ok(revoked.sequence > live.sequence)
+  assert.deepEqual(revoked.revoked, [{ sha256: legacy.sha256, replacement: sha256 }])
+  assert.ok(!revoked.releases.some((release) => release.sha256 === legacy.sha256))
+  assert.ok(
+    !(await publishedModelCatalog(db)).models.some((release) => release.sha256 === legacy.sha256),
+  )
+  assert.ok(!(await modelCatalog(db)).models.some((release) => release.sha256 === legacy.sha256))
+  assert.deepEqual(await current(), revoked)
+})
+
+test('solo approval is confined to pilot variants and is audited', async (t) => {
+  const db = await database(t)
+  const profile = {
+    action: 'catalog_draft',
+    modelId: modelRegistryIds.essential,
+    version: 0,
+    tier: 'essential',
+    platform: 'macos-arm64',
+    backend: 'metal',
+    quantization: 'Q8_0',
+    channel: 'pilot',
+    minimumRamGiB: 8,
+    hostBudgetGiB: 4,
+    gpuBudgetGiB: 2,
+    contextTokens: 3072,
+    minimumAppVersion: '0.0.0',
+    evaluation: 'AIQ-52 pilot run',
+    reason: 'Pilot check',
+  }
+  const { id } = await changeCatalogVariant(db, 'u', profile)
+  const action = { id, action: 'catalog_approve', reason: 'Pilot only' }
+  await assert.rejects(changeCatalogVariant(db, 'u', action, false), { code: 'ACCESS_DENIED' })
+  await changeCatalogVariant(db, 'u', action, true)
+  const { rows } = await db.execute(
+    "SELECT event_detail FROM audit_event WHERE event_type = 'catalog_approve'",
+  )
+  assert.deepEqual(JSON.parse(rows[0].event_detail), {
+    reason: 'Pilot only',
+    solo: true,
+    replacement: null,
+  })
 })
 
 test('AI health spike sink requires a broad opted-in sample and a spike above baseline', async (t) => {

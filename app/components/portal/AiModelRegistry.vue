@@ -8,17 +8,6 @@ const props = defineProps<{
 }>()
 
 type EditableArtifact = Omit<AdminAiModel['artifact'], 'bytes'> & { bytes: number | '' }
-type DesktopTier = NonNullable<AdminAiModel['tier']>
-
-const desktopTiers: Record<DesktopTier, string> = {
-  essential: 'Essential',
-  balanced: 'Balanced',
-  advanced: 'Advanced',
-  professional: 'Professional',
-  search: 'Search',
-}
-const publicationTiers = ref<Partial<Record<string, DesktopTier>>>({})
-
 const editor = ref<{
   id: string
   version?: number
@@ -168,15 +157,6 @@ function toggleDownloads(model: AdminAiModel) {
     enabled ? 'Model downloads enabled.' : 'Model downloads disabled.',
   )
 }
-
-function publish(model: AdminAiModel) {
-  const tier = model.tier ?? publicationTiers.value[model.id]
-  if (!tier) return
-  return update(
-    { action: 'publish', id: model.id, version: model.version, tier },
-    'Model release published.',
-  )
-}
 </script>
 
 <template>
@@ -204,7 +184,7 @@ function publish(model: AdminAiModel) {
         {{ editor.version === undefined ? 'Add model' : 'Edit model' }}
       </h3>
       <p class="mt-1 text-sm text-casepacket-muted">
-        Save the model as a draft, then publish it to make the release available to desktop users.
+        Save the artifact here, then submit a release variant for approval.
       </p>
       <form class="mt-4 grid gap-4 sm:grid-cols-2" @submit.prevent="save">
         <div>
@@ -447,33 +427,6 @@ function publish(model: AdminAiModel) {
             </div>
           </dl>
         </details>
-        <div v-if="model.hasDraft" class="mt-3 flex flex-wrap items-end gap-3">
-          <div v-if="!model.tier">
-            <label class="portal-label" :for="`desktop-tier-${model.id}`">Desktop tier</label>
-            <CasePacketField>
-              <select
-                :id="`desktop-tier-${model.id}`"
-                v-model="publicationTiers[model.id]"
-                class="portal-input"
-                :disabled="busy || !!editor"
-              >
-                <option :value="undefined" disabled>Choose a tier</option>
-                <option v-for="(label, tier) in desktopTiers" :key="tier" :value="tier">
-                  {{ label }}
-                </option>
-              </select>
-            </CasePacketField>
-          </div>
-          <button
-            class="portal-button-secondary"
-            type="button"
-            :disabled="busy || !!editor || (!model.tier && !publicationTiers[model.id])"
-            :aria-label="`Publish draft for ${model.name}`"
-            @click="publish(model)"
-          >
-            Publish draft
-          </button>
-        </div>
       </li>
     </ul>
     <p class="mt-3 text-sm text-casepacket-muted">
