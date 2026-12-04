@@ -1078,7 +1078,7 @@ test('model attempt reports retain cold load failures separately from completed 
     attempt: {
       ...job,
       releaseSha256: aiBalancedModel.sha256,
-      backend: 'metal',
+      backend: 'vulkan',
       outcome: 'failed',
       durationMs: 300,
       loadMs: 300,

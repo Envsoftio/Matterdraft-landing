@@ -25,8 +25,17 @@ Updated 25 November 2026. The first checkpoint is a verified test account comple
 | ONB-07 | Desktop | **Open.** Connect native activation and offline grant enforcement to first-run vault setup. Classify and verify every IPC path that can begin protected work. Prove that expiry, disconnect and network loss preserve permitted access to existing vault contents. | ONB-03, ONB-06 contract to build, runnable activation service to pass |
 | ONB-08 | QA and support | **Open.** Run the release acceptance matrix with the exact candidate downloaded through the portal testers will use. Record the guide, tested macOS versions, package checksum, support contact and blockers. | ONB-05, ONB-07 |
 | ONB-09 | Pilot owner | **Open.** Open access to invited testers after ONB-08 passes. Record onboarding issues through the agreed support channel and resolve or assign them before expanding invitations. | ONB-08 |
+| ONB-11 | Desktop and QA | **Open.** Qualify Windows x64 and Linux x64 account access, computer-bound grants, offline use and reporting in installed candidates. Keep the production read-only guard and portal installer restrictions until each platform passes. | ONB-03, ONB-06, ONB-07 |
 
 Start ONB-01 and ONB-03 together using the local portal. ONB-04 can progress independently. Agree the contract for ONB-06 early so portal activation and native entitlement work can proceed in parallel. The trial pilot covers Apple Silicon. Paid checkout, paid and firm seat management, public distribution, automatic updates, Windows and Intel runtime have separate backlogs.
+
+### Windows and Linux account qualification
+
+Use Tauri's deep-link and single-instance plugins to deliver the browser callback to the running Rust OAuth attempt. The shared account logic validates the exact callback, one-time state and PKCE exchange. The portable portal client uses reqwest with redirects disabled. Windows stores credentials in DPAPI-protected app-data files for the current user. Linux uses Secret Service when available on first use and private mode `0600` app-data files otherwise. The selected Linux backend persists across launches.
+
+Set `CASEPACKET_PORTABLE_ACCOUNT_QUALIFICATION=1` in a Windows or Linux debug or verification build. Use a disposable portal, verified synthetic users and the local trial PIN. For each installed platform, check browser callback delivery into the original instance, rejection of duplicate or mismatched callbacks, relaunch and refresh, workspace isolation, protected writes under a valid grant, trial and paid computer limits, offline read access after expiry, and clock rollback recovery. Verify that reporting starts after sign-in with portal intake enabled and respects both opt-outs. On Windows, test login after a restart and inability to read the DPAPI file as a different user. On Linux, test both a real Secret Service session and a fresh private-file fallback, including unavailable or locked service after restart. [Tauri deep linking](https://v2.tauri.app/plugin/deep-linking/)
+
+Record installer checksums and OS versions. Production release builds stay read-only with the qualification variable set. Review the platform guard and portal installer allowlist together after installed acceptance.
 
 ## Native sign-in contract
 

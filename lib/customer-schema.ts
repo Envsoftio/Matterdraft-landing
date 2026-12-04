@@ -644,7 +644,7 @@ export const aiReportingModelAttempt = sqliteTable(
     feature: text('feature').notNull(),
     modelId: text('model_id').notNull(),
     releaseSha256: text('release_sha256').notNull(),
-    backend: text('backend', { enum: ['cpu', 'metal'] }).notNull(),
+    backend: text('backend', { enum: ['cpu', 'metal', 'vulkan'] }).notNull(),
     outcome: text('outcome', {
       enum: ['completed', 'failed', 'cancelled', 'resource_pressure', 'timed_out'],
     }).notNull(),

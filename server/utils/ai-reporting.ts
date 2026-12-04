@@ -149,7 +149,7 @@ function attemptData(record: unknown, currentHour: number, cutoff: number) {
     !modelFeatures.has(feature) ||
     typeof releaseSha256 !== 'string' ||
     !digest.test(releaseSha256) ||
-    (backend !== 'cpu' && backend !== 'metal') ||
+    (backend !== 'cpu' && backend !== 'metal' && backend !== 'vulkan') ||
     (model === 'search' && backend !== 'cpu') ||
     typeof outcome !== 'string' ||
     !attemptOutcomes.has(outcome) ||
