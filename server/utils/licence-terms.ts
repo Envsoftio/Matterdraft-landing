@@ -41,14 +41,34 @@ export async function listLicenceTerms(db: Database, accountId: string) {
   return rows.map(view)
 }
 
-export function verifiedPurchaseTerm(purchaseId: string) {
+export async function purchaseTermStart(
+  db: Database,
+  accountId: string,
+  start: number,
+  end: number,
+) {
+  const {
+    rows: [row],
+  } = await db.execute({
+    sql: `WITH scheduled AS (
+      SELECT t.starts_at,t.ends_at FROM licence_term t WHERE t.account_id=?1 AND
+        t.revoked_at IS NULL AND t.ends_at>?2 AND ${unsuperseded}
+    )
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM scheduled WHERE starts_at<?3)
+      THEN MAX(ends_at) ELSE ?2 END AS starts_at FROM scheduled`,
+    args: [accountId, start, end],
+  })
+  return Number(row!.starts_at)
+}
+
+export function verifiedPurchaseTerm(purchaseId: string, capturedAt: number) {
   return {
     sql: `INSERT INTO licence_term
         (id,account_id,seat_quantity,starts_at,ends_at,source,reference,reason,created_by_user_id,created_at,purchase_id)
-      SELECT 'purchase:'||id,account_id,quantity,paid_from,paid_through,'purchase',id,'Verified purchase',buyer_id,paid_from,id
-      FROM licence_purchase WHERE id=? AND status='paid' AND paid_through>paid_from
+      SELECT 'purchase:'||id,account_id,quantity,paid_from,paid_through,'purchase',id,'Verified purchase',buyer_id,?1,id
+      FROM licence_purchase WHERE id=?2 AND status='paid' AND paid_through>paid_from
       ON CONFLICT(purchase_id) DO NOTHING`,
-    args: [purchaseId],
+    args: [capturedAt, purchaseId],
   }
 }
 

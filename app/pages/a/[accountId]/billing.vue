@@ -208,7 +208,7 @@ onMounted(() => {
     :pending="pending"
     name="portal"
     title="Plans &amp; billing"
-    description="Review your access and choose a prepaid term."
+    description="Review your licence and available plans."
   >
     <div class="portal-content customer-content customer-page">
       <div v-if="error" role="alert" class="portal-error">
@@ -320,7 +320,11 @@ onMounted(() => {
             </template>
           </div>
         </section>
-        <section v-if="trial" class="billing-trial customer-panel" aria-labelledby="trial-heading">
+        <section
+          v-if="trial && !data.licenceTerm"
+          class="billing-trial customer-panel"
+          aria-labelledby="trial-heading"
+        >
           <div>
             <h2 id="trial-heading" class="title-3">Seven day free trial</h2>
             <p v-if="trial.status === 'active'" class="body-6">
@@ -350,7 +354,7 @@ onMounted(() => {
         <section class="customer-section" aria-labelledby="available-plans">
           <div class="customer-section-heading">
             <h2 id="available-plans" class="title-3">Available plans</h2>
-            <p v-if="data.plans.length" class="body-6">
+            <p v-if="data.checkoutEnabled && data.plans.length" class="body-6">
               Pay once for the term you choose. Access ends automatically.
             </p>
           </div>

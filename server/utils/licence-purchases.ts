@@ -4,12 +4,13 @@ import { maximumAccessMonths, prepaidPrice } from '../../shared/utils/prepaid-pr
 import { applicationFailure } from './application-error.ts'
 import { eligibleCouponOffer, normalizeCouponCode } from './coupon-offers.ts'
 import { prepaidDiscountForTerm } from './prepaid-discounts.ts'
-import { currentLicenceTerm, verifiedPurchaseTerm } from './licence-terms.ts'
+import { currentLicenceTerm, purchaseTermStart, verifiedPurchaseTerm } from './licence-terms.ts'
 import {
   checkoutEnabled,
   createPaymentLink,
   findPaymentLink,
   getPaymentLink,
+  verifyPaymentWebhook,
   type PaymentLink,
 } from './razorpay-payment-links.ts'
 
@@ -244,43 +245,51 @@ async function reconcileLink(db: Client, row: Row, link: PaymentLink) {
       applicationFailure(503)
     const paidFrom = Math.max(payment.created_at * 1000, Number(row.created_at))
     if (paidFrom > Date.now() + 60_000) applicationFailure(503)
-    await db.batch(
-      [
-        {
-          sql: `UPDATE licence_purchase SET status = 'paid', payment_id = ?, paid_from = ?, paid_through = ?
+    // A staff grant may have been made while the payment link was open.
+    const tx = await db.transaction('write')
+    try {
+      const start = await purchaseTermStart(
+        tx,
+        String(row.account_id),
+        paidFrom,
+        endOfAccess(paidFrom, Number(row.access_months)),
+      )
+      await tx.execute({
+        sql: `UPDATE licence_purchase SET status = 'paid', payment_id = ?, paid_from = ?, paid_through = ?
           WHERE id = ? AND status = 'pending' AND link_id = ?`,
-          args: [
-            payment.payment_id,
-            paidFrom,
-            endOfAccess(paidFrom, Number(row.access_months)),
-            id,
-            link.id,
-          ],
-        },
-        {
-          sql: `INSERT INTO audit_event (id, account_id, actor_user_id, event_type, subject_type, subject_id, event_detail, created_at)
+        args: [
+          payment.payment_id,
+          start,
+          endOfAccess(start, Number(row.access_months)),
+          id,
+          link.id,
+        ],
+      })
+      await tx.execute({
+        sql: `INSERT INTO audit_event (id, account_id, actor_user_id, event_type, subject_type, subject_id, event_detail, created_at)
           SELECT ?, ?, ?, 'licence_purchase.paid', 'licence_purchase', ?, ?, ? WHERE changes() = 1`,
-          args: [
-            randomUUID(),
-            row.account_id!,
-            row.buyer_id!,
-            id,
-            JSON.stringify({
-              total,
-              currency: 'INR',
-              quantity: row.quantity,
-              accessMonths: row.access_months,
-              discountPercent: row.discount_percent,
-              couponCode: row.coupon_code,
-              couponDiscount: row.coupon_discount,
-            }),
-            Date.now(),
-          ],
-        },
-        verifiedPurchaseTerm(id),
-      ],
-      'write',
-    )
+        args: [
+          randomUUID(),
+          row.account_id!,
+          row.buyer_id!,
+          id,
+          JSON.stringify({
+            total,
+            currency: 'INR',
+            quantity: row.quantity,
+            accessMonths: row.access_months,
+            discountPercent: row.discount_percent,
+            couponCode: row.coupon_code,
+            couponDiscount: row.coupon_discount,
+          }),
+          Date.now(),
+        ],
+      })
+      await tx.execute(verifiedPurchaseTerm(id, paidFrom))
+      await tx.commit()
+    } finally {
+      tx.close()
+    }
     return null
   }
   if (link.status === 'expired' || link.status === 'cancelled') {
@@ -368,6 +377,27 @@ export async function checkoutPurchase(
   if (code) await reconcileExpiredCouponPurchases(db, code)
   const row = await reservePurchase(db, accountId, buyerId, input)
   return { checkoutUrl: await checkPurchase(db, row, true, portalOrigin) }
+}
+
+export async function handlePaymentWebhook(
+  db: Client,
+  bytes: Buffer,
+  signature: string | undefined,
+) {
+  if (!verifyPaymentWebhook(bytes, signature)) applicationFailure(403)
+  let payload
+  try {
+    payload = JSON.parse(bytes.toString('utf8'))
+  } catch {
+    applicationFailure(400)
+  }
+  if (payload?.event === 'payment_link.paid') {
+    const link = payload.payload?.payment_link?.entity
+    if (typeof link?.reference_id !== 'string' || typeof link.id !== 'string')
+      applicationFailure(422)
+    await reconcilePaymentWebhook(db, link.reference_id, link.id)
+  }
+  return { received: true }
 }
 
 export async function reconcilePaymentWebhook(db: Client, reference: string, linkId: string) {

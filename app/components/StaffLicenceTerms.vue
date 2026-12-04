@@ -19,6 +19,7 @@ const problem = ref('')
 const notice = ref('')
 
 const terms = computed(() => data.value?.terms.filter((term) => term.revokedAt === null) ?? [])
+const reviewedSeats = computed(() => (props.personal ? 1 : quantity.value))
 const previous = computed(() => terms.value.find((term) => term.id === previousId.value))
 const time = new Intl.DateTimeFormat('en-IN', {
   dateStyle: 'medium',
@@ -102,7 +103,7 @@ async function submit() {
       <form v-if="!reviewing" class="mt-4 grid gap-3 sm:max-w-sm" @submit.prevent="preview">
         <label class="grid gap-1 text-sm"
           >Action
-          <select v-model="action">
+          <select v-model="action" class="portal-input">
             <option value="grant">Grant a term</option>
             <option v-if="terms.length" value="revise">Change dates or seats</option>
             <option v-if="terms.length" value="revoke">Revoke a term</option>
@@ -110,29 +111,34 @@ async function submit() {
         </label>
         <label v-if="action !== 'grant'" class="grid gap-1 text-sm"
           >Term
-          <select v-model="previousId" required>
+          <select v-model="previousId" class="portal-input" required>
             <option disabled value="">Select a term</option>
             <option v-for="term in terms" :key="term.id" :value="term.id">
-              {{ time.format(term.startsAt) }} · {{ term.seatQuantity }} seats
+              {{ time.format(term.startsAt) }} · {{ term.seatQuantity }}
+              {{ term.seatQuantity === 1 ? 'seat' : 'seats' }}
             </option>
           </select>
         </label>
         <template v-if="action !== 'revoke'">
           <label v-if="!personal" class="grid gap-1 text-sm"
-            >Seats <input v-model="quantity" type="number" min="1" max="100" required
+            >Seats
+            <input v-model="quantity" class="portal-input" type="number" min="1" max="100" required
           /></label>
           <label class="grid gap-1 text-sm"
-            >Start in your device time zone <input v-model="starts" type="datetime-local" required
+            >Start in your device time zone
+            <input v-model="starts" class="portal-input" type="datetime-local" required
           /></label>
           <label class="grid gap-1 text-sm"
-            >End in your device time zone <input v-model="ends" type="datetime-local" required
+            >End in your device time zone
+            <input v-model="ends" class="portal-input" type="datetime-local" required
           /></label>
           <label class="grid gap-1 text-sm"
-            >Reference <input v-model="reference" maxlength="80" required
+            >Reference <input v-model="reference" class="portal-input" maxlength="80" required
           /></label>
         </template>
         <label class="grid gap-1 text-sm"
-          >Reason <input v-model="reason" minlength="3" maxlength="500" required
+          >Reason
+          <input v-model="reason" class="portal-input" minlength="3" maxlength="500" required
         /></label>
         <button type="submit" class="portal-button-secondary justify-self-start">
           Review change
@@ -140,12 +146,13 @@ async function submit() {
       </form>
       <div v-else class="mt-4 border border-casepacket-rule p-4 text-sm">
         <p v-if="action === 'revoke' && previous">
-          Revoke the term with {{ previous.seatQuantity }} seats ending
+          Revoke the term with {{ previous.seatQuantity }}
+          {{ previous.seatQuantity === 1 ? 'seat' : 'seats' }} ending
           {{ time.format(previous.endsAt) }} IST.
         </p>
         <p v-else>
-          {{ personal ? 1 : quantity }} seats from {{ time.format(new Date(starts)) }} to
-          {{ time.format(new Date(ends)) }} IST.
+          {{ reviewedSeats }} {{ reviewedSeats === 1 ? 'seat' : 'seats' }} from
+          {{ time.format(new Date(starts)) }} to {{ time.format(new Date(ends)) }} IST.
         </p>
         <p class="mt-2 break-words">{{ reason }}</p>
         <div class="mt-3 flex flex-wrap gap-2">

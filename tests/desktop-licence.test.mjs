@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { generateKeyPairSync, sign, verify } from 'node:crypto'
+import { createHmac, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,9 @@ import test from 'node:test'
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import { migrate } from 'drizzle-orm/libsql/migrator'
+import { classifyFailure } from '../server/utils/application-error.ts'
+import { handlePaymentWebhook, reservePurchase } from '../server/utils/licence-purchases.ts'
+import { listLicencePlans, staffPlan } from '../server/utils/licence-plans.ts'
 import { issueDesktopLicence } from '../server/utils/desktop-licence.ts'
 import {
   createComputerChallenge,
@@ -292,3 +295,95 @@ test('trial computer removal blocks refresh and a replacement allowance can be r
   await approveComputerReplacement(db, 'personal', 'staff', 'owner', 'Synthetic review', now + 5)
   assert.equal((await issue('personal', 'owner', 'refresh', now + 6, devices[2])).status, 'active')
 })
+
+for (const overlaps of [false, true]) {
+  test(`signed paid webhook ${overlaps ? 'queues behind a staff term' : 'issues one purchased term'}`, async (t) => {
+    const { db, claims, issue } = await fixture(t)
+    const env = {
+      RAZORPAY_KEY_ID: 'rzp_test_fixture',
+      RAZORPAY_KEY_SECRET: 'key-fixture',
+      RAZORPAY_WEBHOOK_SECRET: 'webhook-fixture',
+    }
+    for (const [name, value] of Object.entries(env)) {
+      const previous = process.env[name]
+      t.after(() =>
+        previous === undefined ? delete process.env[name] : (process.env[name] = previous),
+      )
+      process.env[name] = value
+    }
+
+    const at = Date.now()
+    const solo = (await listLicencePlans(db, 'personal'))
+      .map(staffPlan)
+      .find(({ id }) => id === 'launch-solo')
+    const purchase = await reservePurchase(db, 'personal', 'owner', {
+      planId: 'launch-solo',
+      revision: solo.revision,
+      quantity: 2,
+    })
+    const link = { id: 'plink_fixture', reference_id: purchase.id }
+    const bytes = Buffer.from(
+      JSON.stringify({
+        event: 'payment_link.paid',
+        payload: { payment_link: { entity: link } },
+      }),
+    )
+    const signature = createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(bytes).digest('hex')
+    if (overlaps) {
+      await changeLicenceTerm(
+        db,
+        'personal',
+        'staff',
+        {
+          ...term,
+          startsAt: at,
+          endsAt: at + oneDay,
+        },
+        at,
+      )
+    }
+    const provider = t.mock.method(globalThis, 'fetch', async (url) => {
+      assert.equal(url, 'https://api.razorpay.com/v1/payment_links/plink_fixture')
+      return Response.json({
+        ...link,
+        amount: purchase.total_amount,
+        currency: 'INR',
+        status: 'paid',
+        amount_paid: purchase.total_amount,
+        payments: [
+          {
+            status: 'captured',
+            amount: purchase.total_amount,
+            payment_id: 'pay_fixture',
+            created_at: Math.floor(at / 1000),
+          },
+        ],
+      })
+    })
+    await assert.rejects(
+      handlePaymentWebhook(db, bytes, '0'.repeat(64)),
+      (error) => classifyFailure(error) === 'ACCESS_DENIED',
+    )
+    assert.equal(provider.mock.callCount(), 0)
+    assert.deepEqual(await handlePaymentWebhook(db, bytes, signature), { received: true })
+    assert.deepEqual(await handlePaymentWebhook(db, bytes, signature), { received: true })
+    assert.equal(provider.mock.callCount(), 1)
+
+    const {
+      rows: [paid],
+    } = await db.execute("SELECT * FROM licence_purchase WHERE status='paid'")
+    const { rows: terms } = await db.execute('SELECT * FROM licence_term ORDER BY starts_at')
+    assert.equal(paid.id, purchase.id)
+    assert.equal(terms.length, overlaps ? 2 : 1)
+    const bought = terms.at(-1)
+    assert.equal(bought.source, 'purchase')
+    assert.equal(bought.purchase_id, paid.id)
+    assert.equal(bought.starts_at, overlaps ? terms[0].ends_at : purchase.created_at)
+    assert.equal(bought.ends_at, paid.paid_through)
+    if (overlaps) assert.equal((await currentLicenceTerm(db, 'personal', at)).source, 'staff_grant')
+    const result = await issue('personal', 'owner', 'activate', bought.starts_at)
+    assert.equal(result.status, 'active')
+    assert.equal(claims(result.grant).kind, 'licence')
+    assert.equal(claims(result.grant).version, 4)
+  })
+}
