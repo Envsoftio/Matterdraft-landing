@@ -7,6 +7,7 @@ const page = features.find(({ path }) => path === route.path.replace(/\/?$/, '/'
 if (!page) throw createError({ statusCode: 404, statusMessage: 'Page not found' })
 
 const copy = featureCopy[page.path as keyof typeof featureCopy]
+const workedExample = 'workedExample' in copy ? copy.workedExample : undefined
 const related = features.filter(({ path }) => copy.related.includes(path))
 useSiteSeo(page, { marketing: true })
 </script>
@@ -38,7 +39,10 @@ useSiteSeo(page, { marketing: true })
           <p class="mt-5 max-w-2xl text-lg leading-relaxed text-pretty">{{ copy.intro }}</p>
           <div class="mt-6 flex flex-wrap items-center gap-4">
             <a href="/#early-access" class="action primary">Early access</a>
-            <a :href="'/#' + copy.exampleAnchor" class="underline underline-offset-4">
+            <a v-if="workedExample" href="#worked-example" class="underline underline-offset-4">
+              See the worked example
+            </a>
+            <a v-else :href="'/#' + copy.exampleAnchor" class="underline underline-offset-4">
               {{ copy.exampleLabel }}
             </a>
           </div>
@@ -62,12 +66,69 @@ useSiteSeo(page, { marketing: true })
           </div>
         </section>
 
+        <section
+          v-if="workedExample"
+          id="worked-example"
+          aria-labelledby="worked-example-heading"
+          class="border-b border-casepacket-rule py-10"
+        >
+          <div class="max-w-3xl">
+            <h2 id="worked-example-heading" class="text-3xl font-semibold text-casepacket-heading">
+              {{ workedExample.heading }}
+            </h2>
+            <p class="mt-4 leading-relaxed text-pretty">{{ workedExample.intro }}</p>
+            <ol class="mt-4 list-decimal space-y-2 pl-6 leading-relaxed">
+              <li v-for="step in workedExample.steps" :key="step">{{ step }}</li>
+            </ol>
+
+            <table class="mt-6 w-full text-left">
+              <caption class="pb-2 text-left font-semibold text-casepacket-heading">
+                Sample bundle page ranges
+              </caption>
+              <thead class="text-casepacket-heading">
+                <tr class="border-b border-casepacket-rule">
+                  <th scope="col" class="py-2 pr-4">Entry</th>
+                  <th scope="col" class="py-2">Pages</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="[document, pages] in workedExample.index"
+                  :key="document"
+                  class="border-b border-casepacket-rule"
+                >
+                  <th scope="row" class="py-2 pr-4 font-medium">{{ document }}</th>
+                  <td class="py-2">{{ pages }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="mt-6 flex flex-wrap gap-x-5 gap-y-3">
+              <a :href="workedExample.download" download class="underline underline-offset-4">
+                Download the fictional sample bundle (PDF)
+              </a>
+              <a :href="'/#' + copy.exampleAnchor" class="underline underline-offset-4">
+                {{ copy.exampleLabel }}
+              </a>
+            </div>
+          </div>
+        </section>
+
         <section aria-labelledby="feature-faq" class="max-w-3xl py-10">
           <h2 id="feature-faq" class="text-3xl font-semibold text-casepacket-heading">
             Frequently asked questions
           </h2>
+          <template v-if="workedExample">
+            <div
+              v-for="[question, answer] in copy.faq"
+              :key="question"
+              class="border-b border-casepacket-rule py-4"
+            >
+              <h3 class="font-semibold text-casepacket-heading">{{ question }}</h3>
+              <p class="mt-3 leading-relaxed text-pretty">{{ answer }}</p>
+            </div>
+          </template>
           <details
-            v-for="[question, answer] in copy.faq"
+            v-for="[question, answer] in workedExample ? [] : copy.faq"
             :key="question"
             class="border-b border-casepacket-rule py-4"
           >

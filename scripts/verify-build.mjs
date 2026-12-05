@@ -345,6 +345,32 @@ assert.equal(
 const llms = await readFile(join(dist, 'llms.txt'), 'utf8')
 assert(llms.startsWith('# CasePacket'), 'llms.txt H1 missing')
 assert(llms.includes('/index.md'), 'Markdown product description not discoverable')
+const bundleRoute = '/court-bundle-software/'
+const bundleCopy = featureCopy[bundleRoute]
+const example = bundleCopy.workedExample
+const bundleHtml = (await readFile(join(dist, bundleRoute, 'index.html'), 'utf8')).replace(
+  /<script\b[^>]*>[\s\S]*?<\/script>/gi,
+  '',
+)
+const workedExampleHtml = bundleHtml.match(/<section id="worked-example"[\s\S]*?<\/section>/)?.[0]
+assert(workedExampleHtml, 'Worked example missing from initial HTML')
+for (const text of [example.heading, example.intro, ...example.steps, ...example.index.flat()]) {
+  assert(workedExampleHtml.includes(escapeXml(text)), `Missing worked example text: ${text}`)
+}
+assert(workedExampleHtml.includes(`href="${example.download}" download`), 'Missing PDF download')
+const sample = await readFile(join(dist, example.download))
+assert.equal(sample.subarray(0, 5).toString(), '%PDF-', 'Sample download must be a PDF')
+const bundleFaqHtml = bundleHtml.match(
+  /<section aria-labelledby="feature-faq"[\s\S]*?<\/section>/,
+)?.[0]
+assert(bundleFaqHtml && !bundleFaqHtml.includes('<details'), 'Direct answers must be visible')
+for (const [question, answer] of bundleCopy.faq) {
+  assert(bundleFaqHtml.includes(escapeXml(question)) && bundleFaqHtml.includes(escapeXml(answer)))
+}
+assert(llms.includes(new URL(bundleRoute, settings.siteUrl).href))
+if (settings.indexable) {
+  assert.match(robots, /(?:^|\n)User-agent: OAI-SearchBot\nAllow: \/\n/)
+}
 const product = await readFile(join(dist, homepage.markdownPath.slice(1)), 'utf8')
 const faqHtml = home.match(/<section id="faq"[\s\S]*?<\/section>/)?.[0]
 assert(faqHtml, 'FAQ must be rendered in the initial HTML')

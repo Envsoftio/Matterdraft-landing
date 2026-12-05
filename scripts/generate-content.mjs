@@ -169,6 +169,9 @@ export function renderLlmsIndex(config) {
       canonicalUrl(facts.homepage.markdownPath, siteUrl) +
       '): Product workflows, examples and limitations.',
     '- [Product website](' + homepage + '): Public feature descriptions and interactive examples.',
+    '- [Court bundle software](' +
+      canonicalUrl('/court-bundle-software/', siteUrl) +
+      '): Direct answers, a worked example and a downloadable sample bundle.',
     '- [Local AI document review](' +
       homepage +
       '#ai-review): Document summaries, key facts and chronology suggestions with source pages.',

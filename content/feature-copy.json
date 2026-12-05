@@ -1,7 +1,7 @@
 {
   "/court-bundle-software/": {
     "heading": "Court bundle software for legal teams",
-    "intro": "Assemble a court bundle in CasePacket, a desktop app for Windows and macOS. Bring together pleadings, exhibits and annexures, then export a paginated PDF with an index and bookmarks.",
+    "intro": "To create a court bundle PDF in CasePacket, import your PDFs and scans into a matter, put the documents in bundle order, then export a single PDF with continuous page numbers, a linked index and document bookmarks. CasePacket runs on Windows and macOS.",
     "sections": [
       [
         "Build the bundle from a matter",
@@ -16,7 +16,35 @@
         "Set a page target and inspect the proposed volume boundaries. Review where an oversized document would fall and whether the volume indexes match the exported files."
       ]
     ],
+    "workedExample": {
+      "heading": "Worked example: a six page court bundle",
+      "intro": "This fictional bundle contains a petition, an order and Annexure P-1. The linked index is page 1, and numbering continues through all three documents to page 6.",
+      "steps": [
+        "Import the petition, order and annexure into one matter and arrange them in that order.",
+        "Build the bundle with a linked index and continuous numbering, then export it as one PDF.",
+        "Open the PDF. Select the order in the index and check that it opens on page 4. Select the Annexure P-1 bookmark and check that it opens on page 6."
+      ],
+      "index": [
+        ["Bundle index", "1"],
+        ["Petition", "2–3"],
+        ["Order", "4–5"],
+        ["Annexure P-1", "6"]
+      ],
+      "download": "/samples/fictional-court-bundle.pdf"
+    },
     "faq": [
+      [
+        "How do I create a court bundle PDF with page numbers, an index and bookmarks?",
+        "Import and order the documents in a CasePacket matter, build the linked index and page numbering, and export a combined PDF. The index entries and PDF bookmarks take readers to the first page of each document."
+      ],
+      [
+        "Does CasePacket upload my case files?",
+        "CasePacket processes case files on your computer. Case files, recognised text and finished bundles stay on your device during document processing and export."
+      ],
+      [
+        "Can I make scanned annexures searchable?",
+        "Yes. Run OCR on the PDF working copy before building the bundle. Check names, dates and reference numbers against the original scan because OCR can misread them."
+      ],
       [
         "Can I add an annexure after paginating the bundle?",
         "Yes. Insert it in the document order, rebuild the bundle and review the updated numbering, index and bookmarks."
