@@ -161,7 +161,7 @@ The build generates:
 - `index.md` as a readable product overview with links to the corresponding workflow sections and early access form.
 - `llms-full.txt` containing the product overview and links to the published policies.
 
-The homepage links to its Markdown alternate in HTML and advertises the alternate and LLM directory in its HTTP headers. The Markdown and full-text overview identify the homepage as canonical. [Google's AI search guidance](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)
+`index.md` and `llms-full.txt` are Git-ignored build outputs generated from the same product overview. The homepage links to its Markdown alternate in HTML and advertises the alternate and LLM directory in its HTTP headers. Both overview URLs identify the homepage as canonical. [Google's AI search guidance](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)
 
 ## Static deployment and headers
 

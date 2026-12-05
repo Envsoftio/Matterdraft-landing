@@ -19,3 +19,7 @@ coverage/
 /public/privacy.md
 /public/terms.md
 /public/refund-policy.md
+
+# Published product overview generated for both discovery URLs.
+/public/index.md
+/public/llms-full.txt
