@@ -357,9 +357,6 @@ assert(workedExampleHtml, 'Worked example missing from initial HTML')
 for (const text of [example.heading, example.intro, ...example.steps, ...example.index.flat()]) {
   assert(workedExampleHtml.includes(escapeXml(text)), `Missing worked example text: ${text}`)
 }
-assert(workedExampleHtml.includes(`href="${example.download}" download`), 'Missing PDF download')
-const sample = await readFile(join(dist, example.download))
-assert.equal(sample.subarray(0, 5).toString(), '%PDF-', 'Sample download must be a PDF')
 const bundleFaqHtml = bundleHtml.match(
   /<section aria-labelledby="feature-faq"[\s\S]*?<\/section>/,
 )?.[0]

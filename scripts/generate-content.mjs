@@ -171,7 +171,7 @@ export function renderLlmsIndex(config) {
     '- [Product website](' + homepage + '): Public feature descriptions and interactive examples.',
     '- [Court bundle software](' +
       canonicalUrl('/court-bundle-software/', siteUrl) +
-      '): Direct answers, a worked example and a downloadable sample bundle.',
+      '): Direct answers and a worked example with page ranges.',
     '- [Local AI document review](' +
       homepage +
       '#ai-review): Document summaries, key facts and chronology suggestions with source pages.',

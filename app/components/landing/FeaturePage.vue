@@ -102,14 +102,12 @@ useSiteSeo(page, { marketing: true })
                 </tr>
               </tbody>
             </table>
-            <div class="mt-6 flex flex-wrap gap-x-5 gap-y-3">
-              <a :href="workedExample.download" download class="underline underline-offset-4">
-                Download the fictional sample bundle (PDF)
-              </a>
-              <a :href="'/#' + copy.exampleAnchor" class="underline underline-offset-4">
-                {{ copy.exampleLabel }}
-              </a>
-            </div>
+            <a
+              :href="'/#' + copy.exampleAnchor"
+              class="mt-6 inline-block underline underline-offset-4"
+            >
+              {{ copy.exampleLabel }}
+            </a>
           </div>
         </section>
 

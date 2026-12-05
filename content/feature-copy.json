@@ -22,15 +22,14 @@
       "steps": [
         "Import the petition, order and annexure into one matter and arrange them in that order.",
         "Build the bundle with a linked index and continuous numbering, then export it as one PDF.",
-        "Open the PDF. Select the order in the index and check that it opens on page 4. Select the Annexure P-1 bookmark and check that it opens on page 6."
+        "Open your exported PDF and check the index links and bookmarks. In this example, the order link opens page 4 and the Annexure P-1 bookmark opens page 6."
       ],
       "index": [
         ["Bundle index", "1"],
         ["Petition", "2–3"],
         ["Order", "4–5"],
         ["Annexure P-1", "6"]
-      ],
-      "download": "/samples/fictional-court-bundle.pdf"
+      ]
     },
     "faq": [
       [
