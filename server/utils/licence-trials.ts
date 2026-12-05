@@ -4,8 +4,7 @@ import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 export const trialDuration = 7 * 24 * 60 * 60 * 1000
 
 export function licenceTrialsEnabled() {
-  const setting = casePacketEnv('LICENCE_TRIALS_ENABLED')
-  return setting ? setting === 'true' : process.env.NODE_ENV !== 'production'
+  return (casePacketEnv('LICENCE_TRIALS_ENABLED') || 'true') === 'true'
 }
 
 function trialView(trial: Row | undefined, now: number) {
@@ -36,9 +35,16 @@ export async function listDesktopTrialExpiries(db: Client, userId: string) {
       WHERE m.user_id = ? AND m.role IN ('owner', 'billing_manager')`,
     args: [userId],
   })
+  const usedTrial =
+    (
+      await db.execute({
+        sql: 'SELECT 1 FROM licence_trial WHERE started_by_user_id = ? LIMIT 1',
+        args: [userId],
+      })
+    ).rows.length > 0
   return {
     serverTime: Date.now(),
-    canStart: licenceTrialsEnabled(),
+    canStart: licenceTrialsEnabled() && !usedTrial,
     expiries: Object.fromEntries(
       rows.map((row) => [String(row.account_id), Number(row.expires_at)]),
     ),

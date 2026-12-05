@@ -39,6 +39,14 @@ export async function activateDesktopTrial(db: Client, accountId: string, userId
       return { status: 'trial_ended' as const, expiresAt, serverTime: now }
     }
     if (!trial) {
+      const prior = await tx.execute({
+        sql: 'SELECT 1 FROM licence_trial WHERE started_by_user_id = ? LIMIT 1',
+        args: [userId],
+      })
+      if (prior.rows.length) {
+        await tx.commit()
+        return { status: 'trial_ended' as const, expiresAt: now, serverTime: now }
+      }
       if (!licenceTrialsEnabled()) applicationFailure(503)
       await tx.execute({
         sql: 'INSERT INTO licence_trial (account_id, started_by_user_id, started_at, expires_at) VALUES (?, ?, ?, ?)',
