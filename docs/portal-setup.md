@@ -242,12 +242,10 @@ vault created by the current CasePacket build. This rehearsal does not clear the
 ### Desktop trial activation
 
 Desktop activation uses the existing account trial records. Set `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY_ID` and provide
-the Ed25519 PKCS#8 PEM in the server secret `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY`. Set
-`CASEPACKET_LICENCE_TRIALS_ENABLED=true` to allow desktop owners to start new trials. An existing portal trial keeps its
-original expiry.
+the Ed25519 PKCS#8 PEM in the server secret `CASEPACKET_DESKTOP_TRIAL_SIGNING_KEY`. New trials are enabled by default.
+Set `CASEPACKET_LICENCE_TRIALS_ENABLED=false` to pause new trials. Existing trials keep their original expiry.
 
-Activation issues version 3 grants with the CasePacket JWT type, issuer and audience. Each activation requires an eligible
-account owner. Open the workspace online in CasePacket to renew offline trial access with the original trial expiry.
+Desktop licensing issues a signed grant bound to the installation. Trial activation requires an eligible account owner. Open the workspace online in CasePacket to renew offline trial access with the original trial expiry.
 
 Build the macOS app with `CASEPACKET_TRIAL_VERIFY_KEYS` set to the matching key ID and unpadded base64url encoding of
 the raw 32-byte Ed25519 public key, in the form `key-id:public-key`. The build accepts a comma-separated list for
@@ -255,9 +253,14 @@ overlapping key rotations. Keep the private key on the server. For the isolated 
 `CASEPACKET_PORTAL_CHECK_TRIAL_PUBLIC_KEY` to the matching public PEM to exercise activation and verify that retries
 keep the original expiry.
 
-The desktop starts or resumes the trial when the owner opens the workspace after signing in. For local testing, run
-`./dev.sh --local-trial` from the desktop checkout to start a loopback portal with an isolated database and matching
-signing and verification keys. Use a synthetic account and local mail previews. The former portal trial-start POST
+After sign-in, the desktop opens a sole workspace and starts or resumes its trial automatically. Owners with multiple
+workspaces start or resume access when they choose a workspace. Web registration, browser sign-in and installer
+downloads leave the trial unused. The database records the customer who started each trial and its start and expiry
+times. In the Super Admin Dashboard, **Browse customers who used a trial** opens the filtered customer directory.
+Open a customer to see their free trial history.
+
+For local testing, run `./dev.sh --local-trial` from the desktop checkout to start a loopback portal with an isolated
+database and matching signing and verification keys. Use a synthetic account and local mail previews. The former portal trial-start POST
 returns 404, and the portal continues showing existing trial dates. Configure the matching GitHub repository variable
 `CASEPACKET_TRIAL_VERIFY_KEYS` before releasing the macOS package. Verify the staged portal and packaged app together
 before distributing the enforced build. Roll out the desktop and portal together.
@@ -427,7 +430,7 @@ TURSO_DATABASE_URL=https://127.0.0.1:9 TURSO_AUTH_TOKEN=local-only BETTER_AUTH_U
 
 Apply `npm run db:migrate` before deploying the updated portal. Solo includes two devices for ₹499 per month including
 GST. Chamber is ₹349 per device per month including GST with a three device minimum. The existing seven day trial is
-enabled in development by default. Set `CASEPACKET_LICENCE_TRIALS_ENABLED=true` to offer it in a hosted environment.
+enabled by default, including in hosted environments.
 
 Super admins can add drafts, publish them, edit current plans, archive plans from sale and permanently delete unused plans in **Licence plans**. Purchase records retain the plan name, rate, device count, selected term, discount and total accepted at checkout.
 

@@ -4,8 +4,7 @@ import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 export const trialDuration = 7 * 24 * 60 * 60 * 1000
 
 export function licenceTrialsEnabled() {
-  const setting = casePacketEnv('LICENCE_TRIALS_ENABLED')
-  return setting ? setting === 'true' : process.env.NODE_ENV !== 'production'
+  return (casePacketEnv('LICENCE_TRIALS_ENABLED') || 'true') === 'true'
 }
 
 function trialView(trial: Row | undefined, now: number) {

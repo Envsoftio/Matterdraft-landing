@@ -62,6 +62,7 @@ export async function issueDesktopLicence(
     let assignmentId: string | undefined
     let assignmentGeneration: number | undefined
     let kind: 'trial' | 'licence'
+    let startsTrial = false
     const refuse = async (
       status: 'no_seat' | 'assignment_removed' | 'term_ended' | 'trial_ended' | 'computer_limit',
     ) => {
@@ -113,24 +114,7 @@ export async function issueDesktopLicence(
       }
       kind = 'trial'
       deadline = trial ? Number(trial.expires_at) : now + trialDuration
-      if (!trial) {
-        await tx.execute({
-          sql: 'INSERT INTO licence_trial (account_id,started_by_user_id,started_at,expires_at) VALUES (?,?,?,?)',
-          args: [accountId, userId, now, deadline],
-        })
-        await tx.execute({
-          sql: `INSERT INTO audit_event (id,account_id,actor_user_id,event_type,subject_type,subject_id,event_detail,created_at)
-            VALUES (?,?,?,'licence_trial.start','licence_trial',?,?,?)`,
-          args: [
-            randomUUID(),
-            accountId,
-            userId,
-            accountId,
-            JSON.stringify({ expiresAt: deadline }),
-            now,
-          ],
-        })
-      }
+      startsTrial = !trial
     }
 
     const iat = Math.floor(now / 1000)
@@ -147,6 +131,24 @@ export async function issueDesktopLicence(
       refreshAfter * 1000,
     )
     if (!registration) return await refuse('computer_limit')
+    if (startsTrial) {
+      await tx.execute({
+        sql: 'INSERT INTO licence_trial (account_id,started_by_user_id,started_at,expires_at) VALUES (?,?,?,?)',
+        args: [accountId, userId, now, deadline],
+      })
+      await tx.execute({
+        sql: `INSERT INTO audit_event (id,account_id,actor_user_id,event_type,subject_type,subject_id,event_detail,created_at)
+          VALUES (?,?,?,'licence_trial.start','licence_trial',?,?,?)`,
+        args: [
+          randomUUID(),
+          accountId,
+          userId,
+          accountId,
+          JSON.stringify({ expiresAt: deadline }),
+          now,
+        ],
+      })
+    }
     const grant = signDesktopGrant(signingKey(), 'casepacket-licence+jwt', {
       iss: 'casepacket-licensing',
       aud: 'casepacket-desktop',

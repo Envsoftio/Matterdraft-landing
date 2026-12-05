@@ -200,8 +200,13 @@ test('only one member can take the last seat, and reassignment and removal end r
   })
 })
 
-test('a v4 trial can be refreshed but a second trial for the same person is refused', async (t) => {
+test('first desktop activation starts a seven-day trial by default and retries preserve it', async (t) => {
   const { db, claims, issue } = await fixture(t)
+  assert.equal((await issue('personal', 'owner', 'refresh', now)).status, 'no_seat')
+  assert.equal((await db.execute('SELECT COUNT(*) AS n FROM licence_trial')).rows[0].n, 0)
+  process.env.CASEPACKET_LICENCE_TRIALS_ENABLED = 'false'
+  assert.equal((await issue('personal', 'owner', 'activate', now)).status, 'trial_ended')
+  delete process.env.CASEPACKET_LICENCE_TRIALS_ENABLED
   const first = await issue('personal', 'owner', 'activate', now)
   assert.equal(claims(first.grant).kind, 'trial')
   assert.equal(first.expiresAt, now + 7 * oneDay)
@@ -209,7 +214,31 @@ test('a v4 trial can be refreshed but a second trial for the same person is refu
     (await issue('personal', 'owner', 'refresh', now + oneDay)).expiresAt,
     first.expiresAt,
   )
+  assert.equal(
+    (await issue('personal', 'owner', 'activate', now + oneDay)).expiresAt,
+    first.expiresAt,
+  )
   assert.equal((await issue('extra', 'owner', 'activate', now + 1000)).status, 'trial_ended')
+  const {
+    rows: [record],
+  } = await db.execute('SELECT * FROM licence_trial')
+  assert.deepEqual(
+    { ...record },
+    {
+      account_id: 'personal',
+      started_by_user_id: 'owner',
+      started_at: now,
+      expires_at: first.expiresAt,
+    },
+  )
+  assert.equal(
+    (
+      await db.execute(
+        "SELECT COUNT(*) AS n FROM audit_event WHERE event_type='licence_trial.start'",
+      )
+    ).rows[0].n,
+    1,
+  )
 })
 
 test('a computer challenge rejects a forged signature, a replay, and expiry', async (t) => {

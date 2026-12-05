@@ -58,6 +58,13 @@ async function refreshDashboard() {
           <a v-if="data && !error" class="portal-link text-sm" href="#account-activity"
             >Browse accounts</a
           >
+          <NuxtLink
+            v-if="data && !error"
+            class="portal-link text-sm"
+            :to="{ path: '/internal/customers', query: { trial: 'used' } }"
+          >
+            Browse customers who used a trial
+          </NuxtLink>
           <button
             class="portal-button-secondary"
             :disabled="pending || loadingActivity"
