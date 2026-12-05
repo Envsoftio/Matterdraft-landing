@@ -91,8 +91,8 @@ function finishGesture(event: PointerEvent) {
       <p class="hero-eyebrow">Desktop document preparation for advocates and chambers</p>
       <h1 id="hero-title">Court Bundle Preparation Software for Advocates &amp; Law Firms</h1>
       <p class="hero-description">
-        Organise your PDFs and scans into a paginated bundle with a linked index and bookmarks. On
-        supported devices, use
+        CasePacket turns your PDFs and scans into a court bundle with numbered pages, a linked index
+        and bookmarks. On supported devices, use
         <NuxtLink to="/local-ai-legal-document-review/" no-prefetch class="underline"
           >local AI</NuxtLink
         >

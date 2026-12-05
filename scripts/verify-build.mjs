@@ -221,7 +221,8 @@ assert.match(
 )
 const hero = home.match(/<section class="casepacket-hero"[\s\S]*?<\/section>/)?.[0]
 assert(hero?.includes('Desktop document preparation for advocates and chambers'))
-assert(hero?.includes('linked index and bookmarks'))
+assert.match(hero ?? '', /CasePacket turns your PDFs and scans into a court bundle/)
+assert.match(hero ?? '', /linked index\s+and bookmarks/)
 assert(hero.includes('href="#early-access"') && hero.includes('href="#workflow"'))
 assert(hero.includes('one month free after launch'))
 const shortcuts = home.match(/<nav class="bundle-shortcuts"[\s\S]*?<\/nav>/)?.[0]
@@ -364,11 +365,14 @@ assert(bundleFaqHtml && !bundleFaqHtml.includes('<details'), 'Direct answers mus
 for (const [question, answer] of bundleCopy.faq) {
   assert(bundleFaqHtml.includes(escapeXml(question)) && bundleFaqHtml.includes(escapeXml(answer)))
 }
-assert(llms.includes(new URL(bundleRoute, settings.siteUrl).href))
 if (settings.indexable) {
   assert.match(robots, /(?:^|\n)User-agent: OAI-SearchBot\nAllow: \/\n/)
 }
 const product = await readFile(join(dist, homepage.markdownPath.slice(1)), 'utf8')
+for (const { path } of settings.features) {
+  const link = new URL(path, canonical).href
+  assert(llms.includes(link) && product.includes(link), `Missing feature guide link: ${link}`)
+}
 const faqHtml = home.match(/<section id="faq"[\s\S]*?<\/section>/)?.[0]
 assert(faqHtml, 'FAQ must be rendered in the initial HTML')
 for (const { question, answer, link } of faq) {
@@ -383,8 +387,14 @@ for (const { question, answer, link } of faq) {
       product.includes(new URL(link.path, canonical).href),
       `Missing Markdown FAQ link: ${link.path}`,
     )
-    const { hash } = new URL(link.path, canonical)
-    if (hash) assert(home.includes(`id="${hash.slice(1)}"`), `Missing FAQ link target: ${hash}`)
+    const { hash, pathname } = new URL(link.path, canonical)
+    if (hash) {
+      const target =
+        pathname === homepage.path
+          ? home
+          : await readFile(join(dist, pathname, 'index.html'), 'utf8')
+      assert(target.includes(`id="${hash.slice(1)}"`), `Missing FAQ link target: ${link.path}`)
+    }
   }
 }
 for (const anchor of [

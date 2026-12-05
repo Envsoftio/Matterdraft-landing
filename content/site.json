@@ -10,7 +10,7 @@
   "homepage": {
     "path": "/",
     "title": "CasePacket | Court Bundle Software for Advocates & Law Firms",
-    "description": "Prepare court-ready PDF bundles with automatic pagination, linked indexes, bookmarks and OCR. CasePacket keeps your legal documents on your computer.",
+    "description": "Build court bundle PDFs with page numbers, linked indexes and bookmarks. CasePacket makes scans searchable and keeps case files on your computer.",
     "markdownPath": "/index.md"
   },
   "socialImage": {
@@ -25,12 +25,25 @@
   "faq": [
     {
       "question": "What is CasePacket?",
-      "answer": "CasePacket is a desktop app for advocates, chambers and legal teams. It brings PDF editing, searchable scans and court bundle preparation into one workspace."
+      "answer": "CasePacket is desktop court bundle and legal PDF software for advocates, chambers and legal teams. Use it to organise case papers, run OCR on scans and export a numbered PDF with a linked index and bookmarks."
+    },
+    {
+      "question": "How do I make a court bundle from PDFs and scanned annexures?",
+      "answer": "Import the PDFs and scans into a matter, run OCR where you need searchable text, and arrange the papers in bundle order. Build the page numbers, linked index and bookmarks, then review the combined PDF before sharing it.",
+      "link": {
+        "label": "See the worked court bundle example",
+        "path": "/court-bundle-software/#worked-example"
+      }
     },
     {
       "question": "What does an exported court bundle include?",
       "answer": "An exported bundle includes numbered pages, a linked index and bookmarks. Save one combined PDF or separate volumes with their own indexes.",
       "link": { "label": "See the bundle export preview", "path": "/#export" }
+    },
+    {
+      "question": "Does CasePacket file my documents with the court?",
+      "answer": "You export and review the bundle in CasePacket, then submit it separately using the court’s filing process. Check the applicable requirements for the document order, page ranges and files before submitting.",
+      "link": { "label": "Review the court bundle workflow", "path": "/court-bundle-software/" }
     },
     {
       "question": "Can CasePacket make scanned PDFs searchable?",

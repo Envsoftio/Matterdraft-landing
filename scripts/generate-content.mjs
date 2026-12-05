@@ -91,8 +91,15 @@ export function renderSitemap(config, paths = publicPages(config).map(({ path })
   ].join('\n')
 }
 
+function featureGuideLinks(features, siteUrl) {
+  return features.map(
+    ({ path, breadcrumbName, description }) =>
+      '- [' + breadcrumbName + '](' + canonicalUrl(path, siteUrl) + '): ' + description,
+  )
+}
+
 export function renderProductMarkdown(config) {
-  const { facts, siteUrl } = config
+  const { facts, features, siteUrl } = config
   const homepage = canonicalUrl(facts.homepage.path, siteUrl)
   const lines = [
     '# ' + facts.name,
@@ -141,6 +148,10 @@ export function renderProductMarkdown(config) {
       '',
       ...(link ? ['[' + link.label + '](' + new URL(link.path, homepage).href + ')', ''] : []),
     ]),
+    '## Feature guides',
+    '',
+    ...featureGuideLinks(features, siteUrl),
+    '',
     '## Policies',
     '',
     ...facts.legalDocuments.map(
@@ -151,7 +162,7 @@ export function renderProductMarkdown(config) {
 }
 
 export function renderLlmsIndex(config) {
-  const { facts, siteUrl } = config
+  const { facts, features, siteUrl } = config
   const homepage = canonicalUrl(facts.homepage.path, siteUrl)
   const lines = [
     '# ' + facts.name,
@@ -169,18 +180,16 @@ export function renderLlmsIndex(config) {
       canonicalUrl(facts.homepage.markdownPath, siteUrl) +
       '): Product workflows, examples and limitations.',
     '- [Product website](' + homepage + '): Public feature descriptions and interactive examples.',
-    '- [Court bundle software](' +
-      canonicalUrl('/court-bundle-software/', siteUrl) +
-      '): Direct answers and a worked example with page ranges.',
-    '- [Local AI document review](' +
-      homepage +
-      '#ai-review): Document summaries, key facts and chronology suggestions with source pages.',
     '- [Frequently asked questions](' +
       homepage +
       '#faq): Bundle exports, OCR, document privacy and early access.',
     '- [Early access](' +
       homepage +
       '#early-access): Current registration availability and terms of the early access offer.',
+    '',
+    '## Feature guides',
+    '',
+    ...featureGuideLinks(features, siteUrl),
     '',
     '## Policies',
     '',
