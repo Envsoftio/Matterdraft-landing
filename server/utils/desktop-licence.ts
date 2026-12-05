@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import type { Client, Transaction } from '@libsql/client'
 import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 import { applicationFailure } from './application-error.ts'
-import { signDesktopGrant, signingKey, trialAlreadyUsed } from './desktop-trial-activation.ts'
+import { signDesktopGrant, signingKey } from './desktop-trial-activation.ts'
 import { activeLicenceSeat, assignLicenceSeat, currentLicenceTerm } from './licence-terms.ts'
-import { licenceTrialsEnabled, trialDuration } from './licence-trials.ts'
+import { licenceTrialsEnabled, trialAlreadyUsed, trialDuration } from './licence-trials.ts'
 import { registerComputer, verifyComputerChallenge } from './licence-computers.ts'
 
 const dayMs = 24 * 60 * 60 * 1000

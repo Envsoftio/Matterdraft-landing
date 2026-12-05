@@ -1,7 +1,7 @@
 import { createPrivateKey, randomUUID, sign } from 'node:crypto'
 import type { Client } from '@libsql/client'
 import { applicationFailure } from './application-error.ts'
-import { licenceTrialsEnabled, trialDuration } from './licence-trials.ts'
+import { licenceTrialsEnabled, trialAlreadyUsed, trialDuration } from './licence-trials.ts'
 import { casePacketEnv } from '../../lib/casepacket-env.mjs'
 
 export function signingKey() {
@@ -22,14 +22,6 @@ export function signDesktopGrant(key: ReturnType<typeof signingKey>, typ: string
   const header = encode({ alg: 'EdDSA', typ, kid: key.keyId })
   const input = `${header}.${encode(payload)}`
   return `${input}.${sign(null, Buffer.from(input), key.privateKey).toString('base64url')}`
-}
-
-export async function trialAlreadyUsed(db: Pick<Client, 'execute'>, userId: string) {
-  const { rows } = await db.execute({
-    sql: 'SELECT 1 FROM licence_trial WHERE started_by_user_id=? LIMIT 1',
-    args: [userId],
-  })
-  return rows.length > 0
 }
 
 export async function activateDesktopTrial(db: Client, accountId: string, userId: string) {

@@ -13,11 +13,15 @@ export async function listCustomers(
   const result = await db.execute({
     sql: `SELECT u.id, u.name, u.email, u.email_verified, u.created_at,
       COUNT(m.account_id) AS account_count,
-      (SELECT MAX(expires_at) FROM licence_trial WHERE started_by_user_id = u.id) AS trial_expires_at
+      trial.expires_at AS trial_expires_at
       FROM user u LEFT JOIN account_membership m ON m.user_id = u.id
+      LEFT JOIN (
+        SELECT started_by_user_id, MAX(expires_at) AS expires_at
+        FROM licence_trial GROUP BY started_by_user_id
+      ) trial ON trial.started_by_user_id = u.id
       WHERE NOT EXISTS (SELECT 1 FROM staff_access WHERE user_id = u.id)
         AND (? = '' OR instr(lower(u.name), ?) > 0 OR instr(lower(u.email), ?) > 0)
-        AND (? = 0 OR EXISTS (SELECT 1 FROM licence_trial WHERE started_by_user_id = u.id))
+        AND (? = 0 OR trial.expires_at IS NOT NULL)
       GROUP BY u.id
       ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?`,
     args: [

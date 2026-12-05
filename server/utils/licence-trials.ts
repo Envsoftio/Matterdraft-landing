@@ -28,6 +28,14 @@ export async function getLicenceTrial(db: Client, accountId: string, now = Date.
   return trialView(rows[0], now)
 }
 
+export async function trialAlreadyUsed(db: Pick<Client, 'execute'>, userId: string) {
+  const { rows } = await db.execute({
+    sql: 'SELECT 1 FROM licence_trial WHERE started_by_user_id=? LIMIT 1',
+    args: [userId],
+  })
+  return rows.length > 0
+}
+
 export async function listDesktopTrialExpiries(db: Client, userId: string) {
   const { rows } = await db.execute({
     sql: `SELECT t.account_id, t.expires_at
@@ -35,9 +43,10 @@ export async function listDesktopTrialExpiries(db: Client, userId: string) {
       WHERE m.user_id = ? AND m.role IN ('owner', 'billing_manager')`,
     args: [userId],
   })
+  const usedTrial = await trialAlreadyUsed(db, userId)
   return {
     serverTime: Date.now(),
-    canStart: licenceTrialsEnabled(),
+    canStart: licenceTrialsEnabled() && !usedTrial,
     expiries: Object.fromEntries(
       rows.map((row) => [String(row.account_id), Number(row.expires_at)]),
     ),
