@@ -3,7 +3,6 @@ import { client } from '../../../lib/db'
 import { REPORT_BYTES, updateAiReporting } from '../../utils/ai-reporting'
 import { applicationFailure, applicationRoute } from '../../utils/application-error'
 import { readJsonBytes } from '../../utils/json-request'
-import { casePacketEnv } from '../../../lib/casepacket-env.mjs'
 
 export default applicationRoute('/api/desktop/ai-reporting', async (event) => {
   setHeader(event, 'Cache-Control', 'private, no-store')
@@ -28,8 +27,5 @@ export default applicationRoute('/api/desktop/ai-reporting', async (event) => {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) applicationFailure(422)
   const data = parsed as Record<string, unknown>
   if (typeof data.accountId !== 'string' || data.accountId.length > 128) applicationFailure(422)
-  const turningOff =
-    data.action === 'delete' || (data.action === 'consent' && data.enabled === false)
-  if (!turningOff && casePacketEnv('AI_REPORTING_ENABLED') !== 'true') applicationFailure(503)
   return updateAiReporting(client, profile.sub, data.accountId, data)
 })

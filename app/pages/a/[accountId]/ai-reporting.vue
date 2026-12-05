@@ -2,7 +2,10 @@
 import { parseApiError } from '~/utils/api-error'
 
 definePageMeta({ layout: false, pageTransition: false })
-usePrivatePageSeo('AI reporting', 'Manage optional AI reports for your CasePacket account.')
+usePrivatePageSeo(
+  'Usage reporting',
+  'View installation activity and delete usage reports for your CasePacket account.',
+)
 
 const route = useRoute()
 const url = `/api/accounts/${String(route.params.accountId)}/ai-reporting` as const
@@ -17,16 +20,15 @@ const utcTime = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'UTC',
 })
 
-async function update(action: 'withdraw' | 'delete') {
+async function deleteReports() {
   if (busy.value) return
   busy.value = true
   problem.value = ''
   notice.value = ''
   try {
-    await $fetch(url, { method: 'POST', body: { action } })
+    await $fetch(url, { method: 'POST', body: { action: 'delete' } })
     confirmDelete.value = false
-    notice.value =
-      action === 'delete' ? 'Your AI reports were deleted.' : 'Your AI reporting is off.'
+    notice.value = 'Your usage reports were deleted.'
     await refresh()
   } catch (error) {
     problem.value = parseApiError(error).text
@@ -39,8 +41,8 @@ async function update(action: 'withdraw' | 'delete') {
 <template>
   <NuxtLayout
     name="portal"
-    title="AI reporting"
-    description="Manage AI reporting for this account."
+    title="Usage reporting"
+    description="Manage Usage reporting for this account."
     :loading="pending && !data"
     :pending="pending"
   >
@@ -56,7 +58,7 @@ async function update(action: 'withdraw' | 'delete') {
       >
         <h2 id="reporting-installations" class="title-3">Your desktop installations</h2>
         <p v-if="!data.installations.length" class="mt-2 text-sm">
-          You have no AI reporting installations for this account.
+          You have no Usage reporting installations for this account.
         </p>
         <template v-else>
           <ul class="mt-2 divide-y divide-casepacket-rule">
@@ -68,26 +70,6 @@ async function update(action: 'withdraw' | 'delete') {
               <p class="font-semibold">Installation {{ installation.id.slice(0, 8) }}</p>
               <p>
                 {{
-                  installation.diagnostics
-                    ? 'Setup and diagnostics on'
-                    : 'Setup and diagnostics off'
-                }}
-                ·
-                {{ installation.featureActivity ? 'Feature activity on' : 'Feature activity off' }}
-              </p>
-              <p>
-                {{
-                  installation.enrollmentSource === 'default'
-                    ? installation.enabled
-                      ? 'On by default'
-                      : 'Originally on by default'
-                    : installation.enrollmentSource === 'explicit'
-                      ? 'Turned on by you'
-                      : 'Previous reporting setting'
-                }}
-              </p>
-              <p>
-                {{
                   installation.lastReport
                     ? `Last reported ${utcTime.format(installation.lastReport)} UTC`
                     : 'No report on record'
@@ -96,29 +78,14 @@ async function update(action: 'withdraw' | 'delete') {
             </li>
           </ul>
         </template>
-        <p v-if="data.optedOut" class="mt-2 text-sm">
-          Reporting stays off on new installations for this account.
-        </p>
-        <p v-else class="mt-2 text-sm">
-          New installations use default reporting settings and respect your previous choices.
-        </p>
         <p class="mt-2 text-sm">
-          Turn off uploads across your installations for this account. Deleting also clears reports
-          and daily usage summaries held by CasePacket. You can turn reporting back on for an
-          installation in the desktop app.
+          Signed in desktop workspaces report app activity, AI feature usage and setup diagnostics.
+          Deleting clears the usage reports and daily summaries held by CasePacket. Future activity
+          continues to be reported.
         </p>
         <p v-if="problem" class="portal-error mt-4" role="alert">{{ problem }}</p>
         <p v-if="notice" class="portal-notice mt-4" role="status">{{ notice }}</p>
         <div class="mt-4 flex flex-wrap gap-3">
-          <button
-            v-if="!data.optedOut || data.installations.some((item) => item.enabled)"
-            type="button"
-            class="portal-button-secondary"
-            :disabled="busy || confirmDelete"
-            @click="update('withdraw')"
-          >
-            Turn off AI reporting
-          </button>
           <button
             v-if="data.installations.length && !confirmDelete"
             type="button"
@@ -126,14 +93,14 @@ async function update(action: 'withdraw' | 'delete') {
             :disabled="busy"
             @click="confirmDelete = true"
           >
-            Delete my AI reports
+            Delete my usage reports
           </button>
           <template v-if="confirmDelete">
             <button
               type="button"
               class="portal-button-secondary"
               :disabled="busy"
-              @click="update('delete')"
+              @click="deleteReports()"
             >
               Confirm deletion
             </button>

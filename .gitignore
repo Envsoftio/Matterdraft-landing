@@ -14,3 +14,8 @@ coverage/
 .seo-check
 .seo-baseline-build.log
 /.nuxt-*
+
+# Published Markdown generated from content/legal/.
+/public/privacy.md
+/public/terms.md
+/public/refund-policy.md

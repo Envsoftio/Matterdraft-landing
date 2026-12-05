@@ -24,18 +24,13 @@ The website examples use fictional documents. Keep client names, case details, a
 - **Website operation and security.** Requests may include your IP address, browser details and request timing. Hosting and application logs help deliver the website, diagnose errors and protect accounts. We may also record security events and changes to organisation access.
 - **Survey.** The optional feedback survey opens in Google Forms. Google and Envsoft receive the information you choose to submit there. We use responses to understand how legal teams prepare bundles.
 
-## Optional AI usage reporting
 
-Where AI reporting is available, CasePacket starts reporting after you sign in to a desktop workspace, using your existing preferences. On a new installation, both categories are on by default unless you previously turned them off for the account. You can turn either category off at any time. Local AI works with both categories off.
-
-- **Setup and diagnostics.** Reports may include model releases and installation status, download and self-test outcomes, broad platform and resource categories, and run or load times. We use these reports to improve installation and diagnose reliability problems.
-- **Feature activity.** Reports may include which AI feature ran, whether it used a model, a cached result or a deterministic process, versions of models used, outcomes, timing, fallback counts and totals for accepted, edited or dismissed suggestions. We use these reports to understand feature use and improve performance. Missing report totals help us interpret the coverage of both categories.
 
 CasePacket links reports to the signed-in account and a randomly assigned installation identifier. Reports use coarse activity time buckets. Report identifiers are generated separately from matter and document identifiers. Case files and names, case and document identifiers, paths, text, search queries, prompts, AI results, credentials, device serial numbers, screenshots and crash dumps stay out of these reports. We do not use reports to train AI models.
 
 Only CasePacket super admins can see named reports, and their access is logged. Product analysts can see aggregate metrics. Raw reports are kept for up to 90 days. Daily account usage summaries are kept for 90 days by default. The configured period for summaries can be up to 365 days.
 
-In desktop **Settings → Local AI**, you can turn off either category, clear unsent reports and request deletion. In the account portal, open **AI reporting** to turn off reporting across installations or delete your reports and identifiable summaries for that account, even if you no longer have the computer. The portal stops accepting reports under the prior settings and keeps reporting off on new installations. CasePacket may retain your reporting preferences and an audit record of the portal action. Contact [{{supportEmail}}](mailto:{{supportEmail}}) for help with a deletion request.
+In the account portal, open **Usage reporting** to delete reports and identifiable summaries for your account. Future activity continues to be reported. CasePacket keeps an audit record of the deletion. Contact [{{supportEmail}}](mailto:{{supportEmail}}) for help with a deletion request.
 
 ## Cookies and browser storage
 
@@ -46,7 +41,7 @@ cross-site advertising cookies.
 
 ## Service providers and disclosures
 
-Netlify hosts the website and its server functions. Turso stores account, organisation, support, installer request, and optional AI reporting records. GitHub hosts public desktop preview installers. Google Apps Script and Google Sheets handle early-access registrations, and Google Forms hosts the optional survey. Our email service sends verification and password-reset messages and delivers correspondence. These providers handle the information needed for their service. Account and website information may be processed outside India.
+Netlify hosts the website and its server functions. Turso stores account, organisation, support, installer request, and desktop and AI usage records. GitHub hosts public desktop preview installers. Google Apps Script and Google Sheets handle early-access registrations, and Google Forms hosts the optional survey. Our email service sends verification and password-reset messages and delivers correspondence. These providers handle the information needed for their service. Account and website information may be processed outside India.
 
 We may share relevant information when required by law or to protect legal rights. We do not sell personal information.
 

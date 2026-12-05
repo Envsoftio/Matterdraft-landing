@@ -387,7 +387,7 @@ try {
   assert.equal((await exchange(attempt)).status, 400, 'Authorization codes are single-use')
   console.log('PASS refresh rotation, disabled-client rejection, and code replay rejection')
 
-  if (process.env.CASEPACKET_AI_REPORTING_ENABLED === 'true') {
+  {
     const exchangeResult = await exchange(await codeFor())
     assert.equal(exchangeResult.status, 200)
     const { access_token: accessToken } = await exchangeResult.json()
@@ -408,21 +408,21 @@ try {
       kind: 'test_passed',
       hour: Math.floor(Date.now() / 3_600_000),
     }
+    const foreground = { id: randomUUID(), kind: 'app_foreground', hour: event.hour }
     const report = {
       action: 'report',
       accountId: personal.id,
       installationId,
       consentVersion: 1,
-      events: [event],
+      events: [event, foreground],
     }
     assert.equal((await desktop('ai-reporting', report)).status, 403)
-    const optIn = await desktop('ai-reporting', {
-      action: 'consent',
+    const enrollment = await desktop('ai-reporting', {
+      action: 'enroll_usage',
       accountId: personal.id,
       installationId,
-      enabled: true,
     })
-    assert.equal(optIn.status, 200, await optIn.clone().text())
+    assert.equal(enrollment.status, 200, await enrollment.clone().text())
     assert.equal(
       (
         await desktop('ai-reporting', {
@@ -438,7 +438,7 @@ try {
     )
     assert.equal((await desktop('ai-reporting', report)).status, 200)
     assert.equal((await desktop('ai-reporting', report)).status, 200)
-    assert.equal((await db.execute('SELECT COUNT(*) AS n FROM ai_reporting_event')).rows[0].n, 1)
+    assert.equal((await db.execute('SELECT COUNT(*) AS n FROM ai_reporting_event')).rows[0].n, 2)
     const customerCookie = cookie
     const staffLogin = async (role = 'super_admin') => {
       const email = `report-admin-${randomUUID()}@example.test`
@@ -469,6 +469,9 @@ try {
       const diagnostics = await call('/api/internal/ai-reporting')
       assert.equal(diagnostics.status, 200)
       assert.equal((await diagnostics.json()).installations[0].diagnostic, 'test_passed')
+      const detail = await call(`/api/internal/ai-reporting?installation=${installationId}`)
+      assert.equal(detail.status, 200)
+      assert.equal((await detail.json()).detail.desktop.foregroundHours, 1)
       assert.equal(
         (await desktop('ai-reporting', { action: 'delete', accountId: personal.id })).status,
         200,

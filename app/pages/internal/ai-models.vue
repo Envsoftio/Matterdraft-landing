@@ -25,6 +25,7 @@ async function changeOcrRecovery(control: 'download' | 'execution', enabled: boo
 const reportDays = ref('30')
 const reportPage = ref(1)
 const reportInstallation = ref('')
+const reportDetailHeading = useTemplateRef<HTMLElement>('reportDetailHeading')
 const reportAccount = ref<{ id: string; name: string } | null>(null)
 const reportFeature = ref('')
 const reportModel = ref('')
@@ -80,9 +81,13 @@ const featureLabels: Record<string, string> = {
   'AI-15': 'Review references',
   'AI-16': 'Hearing preparation brief',
 }
-function reportDetails(id: string) {
+async function reportDetails(id: string) {
   reportInstallation.value = reportInstallation.value === id ? '' : id
-  void viewReports()
+  await viewReports()
+  if (reportInstallation.value === id && reports.value?.detail && !reportError.value) {
+    await nextTick()
+    reportDetailHeading.value?.focus()
+  }
 }
 function filterReports() {
   reportPage.value = 1
@@ -167,9 +172,9 @@ function pageReports(offset: number) {
       >
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 id="ai-report-heading" class="text-xl font-semibold">Optional AI reports</h2>
+            <h2 id="ai-report-heading" class="text-xl font-semibold">App and AI usage</h2>
             <p class="mt-1 text-sm text-casepacket-muted">
-              Model setup, diagnostics and feature activity from people who enabled reporting.
+              Desktop activity, AI feature usage and model diagnostics from signed in workspaces.
             </p>
           </div>
           <button
@@ -187,7 +192,7 @@ function pageReports(offset: number) {
         <template v-if="reports">
           <div class="mt-4 flex flex-wrap items-center gap-4 text-sm">
             <label>
-              Feature activity
+              Reporting period
               <select v-model="reportDays" @change="filterReports()">
                 <option value="7">Last 7 days</option>
                 <option value="30">Last 30 days</option>
@@ -264,7 +269,7 @@ function pageReports(offset: number) {
             </button>
           </form>
           <p v-if="!reports.installations.length" class="mt-4 text-sm text-casepacket-muted">
-            No optional setup reports received.
+            No installations match these filters.
           </p>
           <ul v-else class="mt-4 divide-y divide-casepacket-rule">
             <li
@@ -324,12 +329,83 @@ function pageReports(offset: number) {
             </button>
           </div>
           <section v-if="reports.detail" class="mt-6 border border-casepacket-rule p-4">
-            <h3 class="font-semibold">
+            <h3 ref="reportDetailHeading" tabindex="-1" class="scroll-mt-40 font-semibold">
               {{ reports.detail.advocate }} · {{ reports.detail.account }}
             </h3>
             <p class="text-sm">
               {{ reports.detail.enabled ? 'Reporting enabled' : 'Reporting disabled' }}
             </p>
+            <h4 class="mt-4 font-semibold">User activity across installations</h4>
+            <template v-if="reports.detail.desktop.lastActivity !== null">
+              <dl class="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                <div>
+                  <dt>Active days</dt>
+                  <dd class="font-semibold tabular-nums">
+                    {{ reports.detail.desktop.activeDays }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Hours with foreground activity</dt>
+                  <dd class="font-semibold tabular-nums">
+                    {{ reports.detail.desktop.foregroundHours }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Last observed activity</dt>
+                  <dd class="font-semibold">
+                    <NuxtTime
+                      :datetime="reports.detail.desktop.lastActivity"
+                      date-style="medium"
+                      time-style="short"
+                      time-zone="UTC"
+                    />
+                    UTC
+                  </dd>
+                </div>
+              </dl>
+              <p class="mt-2 text-sm text-casepacket-muted">
+                Foreground activity counts clock hours when CasePacket was observed in focus.
+              </p>
+            </template>
+            <p v-else class="mt-2 text-sm">
+              No desktop foreground activity reported in this period.
+            </p>
+            <div
+              v-if="reports.detail.features.length"
+              class="mt-3 overflow-x-auto"
+              role="region"
+              aria-labelledby="reported-feature-usage"
+              tabindex="0"
+            >
+              <table class="w-full text-sm">
+                <caption id="reported-feature-usage" class="p-2 text-left font-semibold">
+                  AI feature usage across installations
+                </caption>
+                <thead class="border-b border-casepacket-rule">
+                  <tr>
+                    <th scope="col" class="py-2 pl-2 pr-4 text-left">Feature</th>
+                    <th scope="col" class="py-2 pr-4 text-right">Requests</th>
+                    <th scope="col" class="py-2 pr-4 text-right">Finished</th>
+                    <th scope="col" class="py-2 pr-4 text-right">Ran inference</th>
+                    <th scope="col" class="py-2 pr-4 text-right">Completed</th>
+                    <th scope="col" class="py-2 pr-2 text-right">Failed</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-casepacket-rule">
+                  <tr v-for="row in reports.detail.features" :key="row.feature">
+                    <th scope="row" class="py-2 pl-2 pr-4 text-left font-medium">
+                      {{ featureLabels[row.feature] ?? row.feature }}
+                    </th>
+                    <td class="py-2 pr-4 text-right tabular-nums">{{ row.requested }}</td>
+                    <td class="py-2 pr-4 text-right tabular-nums">{{ row.terminal }}</td>
+                    <td class="py-2 pr-4 text-right tabular-nums">{{ row.executed }}</td>
+                    <td class="py-2 pr-4 text-right tabular-nums">{{ row.completed }}</td>
+                    <td class="py-2 pr-2 text-right tabular-nums">{{ row.failed }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="mt-2 text-sm">No AI feature usage reported in this period.</p>
             <template v-if="reports.detail.inventory">
               <h4 class="mt-4 font-semibold">Last reported model inventory</h4>
               <p class="text-sm">

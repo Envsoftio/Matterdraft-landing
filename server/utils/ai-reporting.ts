@@ -43,6 +43,7 @@ const kinds = new Set([
   'test_failed',
   'resource_wait',
   'reporting_gap',
+  'app_foreground',
   ...transferSignals,
 ])
 const modelFeatures = new Set(['AI-01', 'AI-02', 'AI-04', 'AI-05', 'AI-07', 'AI-08', 'AI-14'])
@@ -312,7 +313,13 @@ function eventData(record: unknown, currentHour: number, cutoff: number) {
   )
     applicationFailure(422)
   const model = item.model
-  if (hasModel && (kind === 'job_requested' || kind === 'reporting_gap' || !modelTier(model)))
+  if (
+    hasModel &&
+    (kind === 'job_requested' ||
+      kind === 'reporting_gap' ||
+      kind === 'app_foreground' ||
+      !modelTier(model))
+  )
     applicationFailure(422)
   const droppedEvents = item.count
   if (
@@ -473,6 +480,30 @@ export async function updateAiReporting(
   if (typeof data.installationId !== 'string' || !uuid.test(data.installationId))
     applicationFailure(422)
   const installation = data.installationId
+  if (data.action === 'enroll_usage') {
+    exact(data, ['action', 'accountId', 'installationId'])
+    const {
+      rows: [state],
+    } = await db.execute({
+      sql: `INSERT INTO ai_reporting_installation
+          (id,account_id,user_id,enabled,diagnostics,feature_activity,consent_version,updated_at,enrollment_source)
+        SELECT ?1,?2,?3,1,1,1,1,?4,'required'
+        WHERE EXISTS (SELECT 1 FROM account_membership WHERE account_id=?2 AND user_id=?3)
+        ON CONFLICT(id) DO UPDATE SET enabled=1,diagnostics=1,feature_activity=1,
+          consent_version=consent_version+CASE WHEN enabled=1 AND diagnostics=1 AND feature_activity=1 THEN 0 ELSE 1 END,
+          updated_at=excluded.updated_at,enrollment_source='required'
+        WHERE account_id=excluded.account_id AND user_id=excluded.user_id
+        RETURNING consent_version`,
+      args: [installation, accountId, userId, now],
+    })
+    if (!state) applicationFailure(403)
+    return {
+      enabled: true,
+      diagnostics: true,
+      featureActivity: true,
+      consentVersion: Number(state.consent_version),
+    }
+  }
   if (data.action === 'enroll') {
     exact(data, ['action', 'accountId', 'installationId'])
     await db.execute({
@@ -547,6 +578,7 @@ export async function updateAiReporting(
         enrollment_source = CASE WHEN ?9=1 THEN 'explicit' ELSE enrollment_source END,
         updated_at = excluded.updated_at
       WHERE account_id = excluded.account_id AND user_id = excluded.user_id
+        AND enrollment_source <> 'required'
       RETURNING enabled, diagnostics, feature_activity, consent_version`,
       args: [
         installation,
@@ -899,6 +931,40 @@ async function readAttemptMetrics(
   }))
 }
 
+async function readDesktopUsage(
+  db: Client,
+  boundary: number,
+  now: number,
+  identity?: { accountId: string; userId: string },
+) {
+  const {
+    rows: [row],
+  } = await db.execute({
+    sql: `SELECT COUNT(DISTINCT i.user_id) AS users,
+        COUNT(DISTINCT e.hour) AS foreground_hours,
+        COUNT(DISTINCT e.hour / 24) AS active_days,
+        MAX(e.hour) AS last_hour
+      FROM ai_reporting_event e JOIN ai_reporting_installation i ON i.id=e.installation_id
+      JOIN account_membership m ON m.account_id=i.account_id AND m.user_id=i.user_id
+      WHERE e.kind='app_foreground' AND i.enabled=1 AND e.hour>=? AND e.received_at>=?
+        AND e.hour<=? AND (? IS NULL OR (i.account_id=? AND i.user_id=?))`,
+    args: [
+      boundary,
+      now - reportingRetention,
+      Math.floor(now / HOUR),
+      identity?.accountId ?? null,
+      identity?.accountId ?? null,
+      identity?.userId ?? null,
+    ],
+  })
+  return {
+    users: Number(row?.users ?? 0),
+    foregroundHours: Number(row?.foreground_hours ?? 0),
+    activeDays: Number(row?.active_days ?? 0),
+    lastActivity: row?.last_hour == null ? null : Number(row.last_hour) * HOUR,
+  }
+}
+
 export async function readAiReportUsage(db: Client, days: number) {
   const now = Date.now()
   const day = firstReportingDay(now, days)
@@ -959,7 +1025,7 @@ export async function readAiReportUsage(db: Client, days: number) {
           MAX(CASE WHEN samples>=5 AND position=(95*samples+99)/100 THEN duration_ms END) AS p95
         FROM timing GROUP BY model_id
       ), known AS (
-        SELECT DISTINCT model_id FROM recent WHERE kind NOT IN ('job_requested','review_counts','reporting_gap') AND execution_kind IS NULL
+        SELECT DISTINCT model_id FROM recent WHERE kind NOT IN ('job_requested','review_counts','reporting_gap','app_foreground') AND execution_kind IS NULL
         UNION SELECT used_model AS model_id FROM participation
         UNION SELECT model_id FROM inventory
       )
@@ -1053,6 +1119,7 @@ export async function readAiReportUsage(db: Client, days: number) {
   return {
     days,
     refreshedAt: now,
+    desktop: await readDesktopUsage(db, boundary, now),
     health: health.rows.map((row) => ({ signal: String(row.signal), count: Number(row.count) })),
     healthAlerts: await readAiHealthAlerts(db, boundary),
     releases: releases.rows.map((row) => ({
@@ -1199,7 +1266,7 @@ export async function readAiInstallation(db: Client, actor: string, id: string, 
   const cutoff = now - reportingRetention
   const installation = (
     await db.execute({
-      sql: `SELECT i.enabled,u.name AS advocate,a.name AS account
+      sql: `SELECT i.enabled,i.account_id,i.user_id,u.name AS advocate,a.name AS account
           FROM ai_reporting_installation i JOIN user u ON u.id=i.user_id
           JOIN customer_account a ON a.id=i.account_id
           WHERE i.id=?1 AND (i.enabled=1
@@ -1219,7 +1286,7 @@ export async function readAiInstallation(db: Client, actor: string, id: string, 
   const rows = await db.execute({
     sql: `SELECT (hour/24)*24 AS day,model_id,feature,kind,outcome,execution_kind,COUNT(*) AS count,
            SUM(review_accepted) AS review_accepted, SUM(review_edited) AS review_edited, SUM(review_rejected) AS review_rejected
-          FROM ai_reporting_event WHERE installation_id=? AND hour>=? AND received_at>=?
+          FROM ai_reporting_event WHERE installation_id=? AND hour>=? AND received_at>=? AND kind<>'app_foreground'
           GROUP BY day,model_id,feature,kind,outcome,execution_kind ORDER BY day DESC LIMIT 500`,
     args: [id, Math.floor((now - days * 24 * HOUR) / HOUR), cutoff],
   })
@@ -1232,8 +1299,33 @@ export async function readAiInstallation(db: Client, actor: string, id: string, 
       WHERE s.installation_id=? AND s.received_at>=? AND s.hour>=? ORDER BY release.key`,
     args: [id, cutoff, Math.floor(cutoff / HOUR)],
   })
+  const accountId = String(installation.account_id)
+  const userId = String(installation.user_id)
+  const boundary = firstReportingDay(now, days)
+  const desktop = await readDesktopUsage(db, boundary * 24, now, { accountId, userId })
+  const { rows: features } = await db.execute({
+    sql: `SELECT d.feature, SUM(d.requested) AS requested, SUM(d.terminal) AS terminal,
+        SUM(d.executed) AS executed, SUM(d.completed) AS completed, SUM(d.failed) AS failed
+      FROM ai_reporting_daily_usage d JOIN ai_reporting_installation i ON i.id=d.installation_id
+      WHERE i.account_id=? AND i.user_id=? AND i.enabled=1 AND i.feature_activity=1 AND d.day>=?
+      GROUP BY d.feature ORDER BY requested DESC, d.feature`,
+    args: [
+      accountId,
+      userId,
+      Math.max(boundary, firstReportingDay(now, configuredAggregateRetention())),
+    ],
+  })
   const snapshot = inventory[0]
   return {
+    desktop,
+    features: features.map((row) => ({
+      feature: String(row.feature),
+      requested: Number(row.requested),
+      terminal: Number(row.terminal),
+      executed: Number(row.executed),
+      completed: Number(row.completed),
+      failed: Number(row.failed),
+    })),
     advocate: String(installation.advocate),
     account: String(installation.account),
     enabled: installation.enabled === 1,

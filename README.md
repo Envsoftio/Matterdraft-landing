@@ -139,7 +139,7 @@ The three policy routes are rendered from:
 - `content/legal/terms.md`
 - `content/legal/refund-policy.md`
 
-The build renders these Markdown sources as HTML and includes the public URLs in the sitemap and LLM directory. It rejects unresolved placeholders and publication notes. Maintain the effective and last-updated dates in the source files when the policies change.
+Edit policies only in `content/legal/` and maintain their effective and last-updated dates there. `npm run content` renders the policy HTML and generates `/privacy.md`, `/terms.md`, and `/refund-policy.md` under `public/` for publication. Those Markdown exports are Git-ignored. The build includes the policy URLs in the sitemap and LLM directory and rejects unresolved placeholders and publication notes.
 
 ## Rendering, interaction and discovery
 

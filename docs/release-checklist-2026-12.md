@@ -17,7 +17,7 @@
    | `CASEPACKET_AI_CATALOG_CHANNEL` | `stable`, or `pilot` for a designated pilot environment |
 
    Leave `CASEPACKET_AI_CATALOG_SOLO_APPROVAL` unset. Keep organisation trials owner-only. Keep production Razorpay checkout off.
-3. **Approve reporting.** Approve the privacy text and default-on desktop notice with its opt-out. Set `CASEPACKET_AI_REPORTING_ENABLED=true` for the compatible portal deployment after approval.
+3. **Verify usage reporting.** Deploy the portal first and verify app and AI usage reports with the updated desktop package.
 4. **Push and deploy the portal.** Check a designated test workspace against `/api/desktop/licence/challenge` and `/api/desktop/licence` with the supported desktop flow. Confirm an authenticated challenge and refresh succeed for an eligible seat and unauthorized calls are denied. Confirm `/api/ai/model-catalog?catalog=variants&version=3` returns the approved macOS catalogue.
 5. **Push and build the desktop release.** Confirm the packaged macOS CI reporting check passed before distributing it.
 6. **Run the packaged staging round trip.** Sign in through the browser and choose a workspace. Activate a trial and confirm a second computer is refused. Add a staff-granted term, confirm write access and check the next online check and expiry in Settings. Verify two paid computers are accepted and the third is refused. Run a synthetic AI job, verify reporting appears only after the notice, and check the dashboard counts. Turn reporting off in the portal and confirm uploads stop. Check read access with an expired session and new-work denial after a simulated rollback.

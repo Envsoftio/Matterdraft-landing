@@ -55,8 +55,9 @@ const alertLabels = {
 <template>
   <div>
     <p class="mt-4 text-sm">
-      {{ usage.coverage.enabled }} of {{ usage.coverage.accounts }} accounts have reporting enabled.
-      {{ usage.coverage.reporting }} reported in the past seven days.
+      {{ usage.desktop.users }} {{ usage.desktop.users === 1 ? 'user' : 'users' }} with reported
+      desktop activity. {{ usage.coverage.enabled }} of {{ usage.coverage.accounts }} accounts have
+      an enrolled installation. {{ usage.coverage.reporting }} reported in the past seven days.
       {{ usage.coverage.offline }} are offline or have an unknown status.
       {{ usage.coverage.neverReported }} have never reported. {{ usage.coverage.disabled }} have
       reporting disabled. {{ usage.coverage.aiEnabled }} last reported Local AI enabled.

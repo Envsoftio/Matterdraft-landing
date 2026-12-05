@@ -675,6 +675,78 @@ test('AI health spike sink requires a broad opted-in sample and a spike above ba
   assert.deepEqual((await readAiReportUsage(db, 7)).healthAlerts, [])
 })
 
+test('required usage enrollment upgrades old settings and measures a user across devices', async (t) => {
+  const db = await database(t)
+  const accountId = 'a'
+  const first = randomUUID()
+  const second = randomUUID()
+  const enroll = (installationId) =>
+    updateAiReporting(db, 'u', accountId, { action: 'enroll_usage', accountId, installationId })
+  const legacyChoice = { action: 'consent', accountId, installationId: first, enabled: false }
+  await updateAiReporting(db, 'u', accountId, legacyChoice)
+  await updateAiReporting(db, 'u', accountId, { action: 'withdraw', accountId }, true)
+  const firstState = await enroll(first)
+  assert.equal(firstState.enabled, true)
+  assert.equal(firstState.diagnostics, true)
+  assert.equal(firstState.featureActivity, true)
+  assert.deepEqual(await enroll(first), firstState)
+  await assert.rejects(updateAiReporting(db, 'u', accountId, legacyChoice), {
+    code: 'ACCESS_DENIED',
+  })
+  await assert.rejects(
+    updateAiReporting(db, 'other', 'b', {
+      action: 'enroll_usage',
+      accountId: 'b',
+      installationId: first,
+    }),
+    { code: 'ACCESS_DENIED' },
+  )
+
+  const hour = Math.floor(Date.now() / 3_600_000)
+  const foreground = (at) => ({ id: randomUUID(), kind: 'app_foreground', hour: at })
+  const job = { jobId: randomUUID(), feature: 'AI-05' }
+  const requested = { id: randomUUID(), kind: 'job_requested', hour, job }
+  const finished = {
+    id: randomUUID(),
+    kind: 'job_terminal',
+    hour,
+    job: { ...job, outcome: 'completed', durationMs: 120, executed: true },
+  }
+  const send = (installationId, consentVersion, events) =>
+    updateAiReporting(db, 'u', accountId, {
+      action: 'report',
+      accountId,
+      installationId,
+      consentVersion,
+      events,
+    })
+  const events = [foreground(hour), requested, finished]
+  await send(first, firstState.consentVersion, events)
+  await send(first, firstState.consentVersion, events)
+  const secondState = await enroll(second)
+  await send(second, secondState.consentVersion, [foreground(hour), foreground(hour - 24)])
+  await assert.rejects(
+    send(second, secondState.consentVersion, [{ ...foreground(hour), path: 'test' }]),
+  )
+
+  const detail = await readAiInstallation(db, 'other', first, 7)
+  assert.deepEqual(detail.desktop, {
+    users: 1,
+    foregroundHours: 2,
+    activeDays: 2,
+    lastActivity: hour * 3_600_000,
+  })
+  assert.deepEqual(detail.features, [
+    { feature: 'AI-05', requested: 1, terminal: 1, executed: 1, completed: 1, failed: 0 },
+  ])
+  assert.equal((await readAiReportUsage(db, 7)).desktop.users, 1)
+  await updateAiReporting(db, 'u', accountId, { action: 'delete', accountId }, true)
+  await assert.rejects(send(first, firstState.consentVersion, events), { code: 'ACCESS_DENIED' })
+  const reenrolled = await enroll(first)
+  assert.equal(reenrolled.enabled, true)
+  assert.equal((await readAiInstallation(db, 'other', first, 7)).desktop.users, 0)
+})
+
 test('default enrollment preserves existing category choices and account opt-outs', async (t) => {
   const db = await database(t)
   await db.execute(

@@ -552,7 +552,9 @@ export const aiReportingInstallation = sqliteTable(
     featureActivity: integer('feature_activity', { mode: 'boolean' }).notNull().default(false),
     diagnostics: integer('diagnostics', { mode: 'boolean' }).notNull().default(true),
     lastReportedAt: integer('last_reported_at'),
-    enrollmentSource: text('enrollment_source', { enum: ['legacy', 'explicit', 'default'] })
+    enrollmentSource: text('enrollment_source', {
+      enum: ['legacy', 'explicit', 'default', 'required'],
+    })
       .notNull()
       .default('legacy'),
     consentVersion: integer('consent_version').notNull(),
