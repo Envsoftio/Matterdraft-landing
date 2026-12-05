@@ -2,12 +2,26 @@ import { client } from './db'
 
 // Keep the public client ID in sync with desktop_account.rs.
 export const builtInDesktopClientId = 'casepacket-desktop'
+const loopbackRedirectUri = 'http://127.0.0.1:3018/oauth/callback'
+
+function localTrialCallbackEnabled() {
+  return (
+    process.env.NODE_ENV === 'development' &&
+    process.env.CASEPACKET_LOCAL_TRIAL_BROWSER_CALLBACK === '1' &&
+    process.env.BETTER_AUTH_URL === 'http://127.0.0.1:3013' &&
+    process.env.TURSO_DATABASE_URL?.startsWith('file:')
+  )
+}
+
 export const desktopRedirectUri = 'legal.casepacket.studio:/oauth/callback'
 
 export async function isRegisteredDesktopClient(clientId: string, requestedRedirectUri?: string) {
+  const required = localTrialCallbackEnabled()
+    ? [desktopRedirectUri, loopbackRedirectUri]
+    : [desktopRedirectUri]
   if (
     clientId !== builtInDesktopClientId ||
-    (requestedRedirectUri !== undefined && requestedRedirectUri !== desktopRedirectUri)
+    (requestedRedirectUri !== undefined && !required.includes(requestedRedirectUri))
   )
     return false
   const { rows } = await client.execute({
@@ -25,7 +39,11 @@ export async function isRegisteredDesktopClient(clientId: string, requestedRedir
   try {
     const parsed = JSON.parse(raw)
     const redirects = typeof parsed === 'string' ? JSON.parse(parsed) : parsed
-    return Array.isArray(redirects) && redirects.length === 1 && redirects[0] === desktopRedirectUri
+    return (
+      Array.isArray(redirects) &&
+      redirects.length === required.length &&
+      required.every((uri) => redirects.includes(uri))
+    )
   } catch {
     return false
   }

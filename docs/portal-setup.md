@@ -246,6 +246,11 @@ returns 404, and the portal continues showing existing trial dates. Configure th
 `CASEPACKET_TRIAL_VERIFY_KEYS` before releasing the macOS package. Verify the staged portal and packaged app together
 before distributing the enforced build. Roll out the desktop and portal together.
 
+On macOS, the local-trial debug build opens the default browser and receives the authorization response at
+`http://127.0.0.1:3018/oauth/callback`. The listener binds to loopback while sign-in is pending. The launcher registers
+the exact callback in the local-trial database and enables local reporting. Packaged builds use the private-use callback
+described below.
+
 
 ## Deployment prerequisites
 

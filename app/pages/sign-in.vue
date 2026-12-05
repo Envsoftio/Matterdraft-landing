@@ -49,13 +49,14 @@ async function openDesktop(start: DesktopRequest, continuation: string) {
   })
   if (approval.error || !approval.data?.url) throw new Error('Unable to complete desktop sign-in')
   const callback = new URL(approval.data.url)
+  const destination = new URL(callback)
+  destination.search = ''
   if (
-    callback.protocol + callback.pathname !== start.redirectUri ||
-    callback.host ||
-    callback.username ||
-    callback.password ||
+    destination.href !== start.redirectUri ||
     callback.hash ||
+    callback.searchParams.getAll('state').length !== 1 ||
     callback.searchParams.get('state') !== start.state ||
+    callback.searchParams.getAll('code').length !== 1 ||
     !callback.searchParams.get('code')
   )
     throw new Error('Invalid desktop callback')
