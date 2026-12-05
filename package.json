@@ -25,6 +25,7 @@
     "db:generate-migration": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "desktop:verify-installers": "node scripts/verify-installers.mjs",
+    "desktop:verify-updates": "node scripts/verify-updates.mjs",
     "staff:grant-access": "node scripts/grant-staff-access.mjs"
   },
   "dependencies": {

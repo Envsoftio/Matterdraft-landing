@@ -42,11 +42,20 @@ const catalogue = {
 } as const
 
 export type ApplicationErrorCode = keyof typeof catalogue
+export type ApplicationFailureReason =
+  | 'release_token_missing'
+  | 'release_token_rejected'
+  | 'release_repo_inaccessible'
+  | 'github_unavailable'
+  | 'release_feed_invalid'
+
 export class ApplicationError extends Error {
   readonly code: ApplicationErrorCode
-  constructor(code: ApplicationErrorCode) {
+  readonly reason?: ApplicationFailureReason
+  constructor(code: ApplicationErrorCode, reason?: ApplicationFailureReason) {
     super(catalogue[code].message)
     this.code = code
+    this.reason = reason
     this.name = 'ApplicationError'
   }
 }
@@ -61,8 +70,8 @@ const byStatus: Record<number, ApplicationErrorCode> = {
   429: 'RATE_LIMITED',
   503: 'DEPENDENCY_UNAVAILABLE',
 }
-export function applicationFailure(status: number): never {
-  throw new ApplicationError(byStatus[status] || 'INTERNAL_ERROR')
+export function applicationFailure(status: number, reason?: ApplicationFailureReason): never {
+  throw new ApplicationError(byStatus[status] || 'INTERNAL_ERROR', reason)
 }
 
 function isDatabaseFailure(error: unknown): boolean {
@@ -114,6 +123,7 @@ export function applicationRoute<T>(route: string, handler: (event: H3Event) => 
           severity: entry.status >= 500 ? 'error' : 'warn',
           requestId,
           code,
+          ...(error instanceof ApplicationError && error.reason ? { reason: error.reason } : {}),
           route: route.replace(/[^a-zA-Z0-9_./[\]-]/g, '_').slice(0, 120),
           status: entry.status,
           durationMs: Math.max(0, Math.round(performance.now() - started)),

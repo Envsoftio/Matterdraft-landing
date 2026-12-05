@@ -89,7 +89,7 @@ export async function getDesktopInstallers(): Promise<Installer[]> {
     return cached.installers
 
   const releases = await readGithubReleaseJson('/releases?per_page=30')
-  if (!Array.isArray(releases)) applicationFailure(503)
+  if (!Array.isArray(releases)) applicationFailure(503, 'release_feed_invalid')
 
   const published = releases.filter(isPublishedRelease)
   const stable = published

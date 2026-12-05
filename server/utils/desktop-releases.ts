@@ -21,7 +21,7 @@ export type GithubRelease = {
 
 async function githubRequest(path: string, accept: string, timeout = 10_000) {
   const token = casePacketEnv('RELEASES_GITHUB_TOKEN')?.trim()
-  if (!token) applicationFailure(503)
+  if (!token) applicationFailure(503, 'release_token_missing')
   try {
     return await fetch(releaseApi + path, {
       headers: {
@@ -33,8 +33,23 @@ async function githubRequest(path: string, accept: string, timeout = 10_000) {
       signal: AbortSignal.timeout(timeout),
     })
   } catch {
-    applicationFailure(503)
+    applicationFailure(503, 'github_unavailable')
   }
+}
+
+function githubResponseFailure(status: number, repositoryAccess = false): never {
+  if (status === 401) applicationFailure(503, 'release_token_rejected')
+  if (status === 403 || (status === 404 && repositoryAccess))
+    applicationFailure(503, 'release_repo_inaccessible')
+  if (status >= 500 || status === 408 || status === 429)
+    applicationFailure(503, 'github_unavailable')
+  applicationFailure(503, 'release_feed_invalid')
+}
+
+async function checkReleaseAccess() {
+  const access = await githubRequest('/releases?per_page=1', 'application/vnd.github+json')
+  if (!access.ok) githubResponseFailure(access.status, true)
+  await access.body?.cancel().catch(() => applicationFailure(503, 'github_unavailable'))
 }
 
 export async function readGithubReleaseJson(path: string, allowMissing = false): Promise<unknown> {
@@ -42,20 +57,21 @@ export async function readGithubReleaseJson(path: string, allowMissing = false):
   const response = await githubRequest(path, accept)
   if (allowMissing && response.status === 404) {
     // GitHub also returns 404 when a credential cannot access a private repository.
-    const access = await githubRequest('/releases?per_page=1', accept)
-    if (!access.ok) applicationFailure(503)
-    await access.body?.cancel()
+    await checkReleaseAccess()
     return null
   }
-  if (!response.ok) applicationFailure(503)
+  if (!response.ok) githubResponseFailure(response.status, true)
   return parseGithubJson(response)
 }
 
 async function parseGithubJson(response: Response): Promise<unknown> {
   try {
     return await response.json()
-  } catch {
-    applicationFailure(503)
+  } catch (error) {
+    applicationFailure(
+      503,
+      error instanceof SyntaxError ? 'release_feed_invalid' : 'github_unavailable',
+    )
   }
 }
 
@@ -96,12 +112,13 @@ export async function openReleaseAsset(
     (asset.name === 'latest.json' || !response.headers.get('content-type')?.includes('json'))
   )
     return { response }
-  if (response.status !== 302) applicationFailure(503)
+  if (response.status === 404) await checkReleaseAccess()
+  if (response.status !== 302) githubResponseFailure(response.status)
   let url: URL
   try {
     url = new URL(response.headers.get('location') || '')
   } catch {
-    applicationFailure(503)
+    applicationFailure(503, 'release_feed_invalid')
   }
   if (
     url.protocol !== 'https:' ||
@@ -111,22 +128,24 @@ export async function openReleaseAsset(
     url.password ||
     url.hash
   )
-    applicationFailure(503)
+    applicationFailure(503, 'release_feed_invalid')
   return { location: url.href }
 }
 
 export async function readReleaseManifest(asset: GithubAsset): Promise<unknown> {
-  if (asset.size > 256 * 1024) applicationFailure(503)
+  if (asset.size > 256 * 1024) applicationFailure(503, 'release_feed_invalid')
   const opened = await openReleaseAsset(asset)
   if (opened.response) return parseGithubJson(opened.response)
+  let response: Response
   try {
-    const response = await fetch(opened.location, {
+    response = await fetch(opened.location, {
       redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     })
-    if (response.ok) return await parseGithubJson(response)
   } catch {
-    applicationFailure(503)
+    applicationFailure(503, 'github_unavailable')
   }
-  applicationFailure(503)
+  if (!response.ok)
+    applicationFailure(503, response.status >= 500 ? 'github_unavailable' : 'release_feed_invalid')
+  return parseGithubJson(response)
 }

@@ -159,6 +159,22 @@ pointer falls back to `latest.json`. Older clients and other platforms use that 
 channel resolves GitHub's Latest designated release. The portal returns HTTP 204 when a requested platform
 has no package. Tauri verifies each update using the channel's embedded public key.
 
+The update routes use the same `CASEPACKET_RELEASES_GITHUB_TOKEN` as the installer routes. From the portal
+repository run `npm run desktop:verify-updates` with the token set in the environment or in the local `.env`.
+It reports the served version or “no update” for the unsigned and stable Apple Silicon channels. It exits
+with status 1 if either check fails.
+
+| Reason | What to check |
+| --- | --- |
+| `release_token_missing` | Set `CASEPACKET_RELEASES_GITHUB_TOKEN` in the portal environment. |
+| `release_token_rejected` | GitHub returned 401. Check that the token is valid and unexpired. |
+| `release_repo_inaccessible` | GitHub denied repository or release access. Grant the token **Contents → Read-only** on `Envsoftio/advocate_app`. |
+| `github_unavailable` | The GitHub request failed, timed out, was rate limited, or returned a server error. Check network access and GitHub availability. |
+| `release_feed_invalid` | Check the release pointer, manifest, version, signature field and required assets. |
+
+Reason codes appear in the verifier and server error logs. Desktop clients continue to receive the existing
+portal error response.
+
 Deploy the portal before advancing the Apple Silicon feed. The release tool checks for
 `X-CasePacket-Update-Protocol: 2` on the protected metadata route. Older Apple Silicon installations that use
 the shared or direct GitHub feed need one manual installation to join the Apple Silicon feed.

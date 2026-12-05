@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { execFileSync } from 'node:child_process'
+import { applicationRoute } from '../server/utils/application-error.ts'
+import { verifyDesktopUpdates } from '../scripts/verify-updates.mjs'
 import { openReleaseAsset } from '../server/utils/desktop-releases.ts'
 import {
   getDesktopUpdateAsset,
@@ -91,6 +94,7 @@ test('only Apple Silicon uses its unsigned pointer, with fallback when the point
   applePointer = 'malformed'
   await assert.rejects(getDesktopUpdateManifest('unsigned', portal, 'darwin-aarch64'), {
     code: 'DEPENDENCY_UNAVAILABLE',
+    reason: 'release_feed_invalid',
   })
 })
 
@@ -164,6 +168,7 @@ test('private manifest keeps exact release signatures and delivers through authe
         manifest.platforms['darwin-x86_64'] = { signature: 'signature-without-package' }
         await assert.rejects(getDesktopUpdateManifest(channel, portal), {
           code: 'DEPENDENCY_UNAVAILABLE',
+          reason: 'release_feed_invalid',
         })
         delete manifest.platforms['darwin-x86_64']
         delete manifest.platforms['windows-x86_64']
@@ -182,6 +187,7 @@ test('private manifest keeps exact release signatures and delivers through authe
         delete manifest.platforms['darwin-aarch64']
         await assert.rejects(getDesktopUpdateManifest(channel, portal), {
           code: 'DEPENDENCY_UNAVAILABLE',
+          reason: 'release_feed_invalid',
         })
       }
     })
@@ -194,11 +200,17 @@ test('release assets reject untrusted redirects and require a server credential'
   const request = t.mock.method(globalThis, 'fetch', async () =>
     Response.redirect('https://release-assets.githubusercontent.com.evil.example/asset'),
   )
-  await assert.rejects(openReleaseAsset(asset), { code: 'DEPENDENCY_UNAVAILABLE' })
+  await assert.rejects(openReleaseAsset(asset), {
+    code: 'DEPENDENCY_UNAVAILABLE',
+    reason: 'release_token_missing',
+  })
   assert.equal(request.mock.callCount(), 0)
   process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
   t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
-  await assert.rejects(openReleaseAsset(asset), { code: 'DEPENDENCY_UNAVAILABLE' })
+  await assert.rejects(openReleaseAsset(asset), {
+    code: 'DEPENDENCY_UNAVAILABLE',
+    reason: 'release_feed_invalid',
+  })
   assert.equal(request.mock.callCount(), 1)
 })
 
@@ -215,6 +227,7 @@ test('a missing feed reports no update only when the server can read the reposit
   canRead = false
   await assert.rejects(getDesktopUpdateManifest('stable', portal), {
     code: 'DEPENDENCY_UNAVAILABLE',
+    reason: 'release_repo_inaccessible',
   })
 })
 
@@ -225,4 +238,132 @@ test('an old release provides no CasePacket update', async (t) => {
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json(legacy))
   assert.equal(await getDesktopUpdateManifest('stable', portal), null)
   assert.equal(request.mock.callCount(), 1)
+})
+
+for (const [scenario, reason, fetch] of [
+  [
+    'missing token',
+    'release_token_missing',
+    async () => assert.fail('Unexpected GitHub API request'),
+  ],
+  ['rejected token', 'release_token_rejected', async () => new Response(null, { status: 401 })],
+  [
+    'forbidden repository',
+    'release_repo_inaccessible',
+    async () => new Response(null, { status: 403 }),
+  ],
+  ['server error', 'github_unavailable', async () => new Response(null, { status: 502 })],
+  [
+    'network failure',
+    'github_unavailable',
+    async () => {
+      throw new TypeError('fixture-token')
+    },
+  ],
+  [
+    'timeout',
+    'github_unavailable',
+    async () => {
+      throw new DOMException('fixture', 'TimeoutError')
+    },
+  ],
+  ['malformed JSON', 'release_feed_invalid', async () => new Response('{')],
+  [
+    'missing manifest asset',
+    'release_feed_invalid',
+    async () => {
+      const candidate = release('v1.2.3')
+      candidate.assets.shift()
+      return Response.json(candidate)
+    },
+  ],
+]) {
+  test(`${scenario} is logged with its reason and preserves the 503 response`, async (t) => {
+    t.mock.method(globalThis, 'fetch', fetch)
+    t.mock.method(console, 'error', () => {})
+    const previousToken = process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+    if (reason === 'release_token_missing') delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+    else process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+    t.after(() => {
+      if (previousToken === undefined) delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN
+      else process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = previousToken
+    })
+    globalThis.defineEventHandler = (handler) => handler
+    globalThis.setHeader = (event, key, value) => {
+      event.headers[key] = value
+    }
+    globalThis.setResponseStatus = (event, status) => {
+      event.status = status
+    }
+    const route = applicationRoute('/api/desktop/updates/[channel]', () =>
+      getDesktopUpdateManifest('stable', portal, 'darwin-aarch64'),
+    )
+    const event = { headers: {} }
+    const response = await route(event)
+    assert.equal(event.status, 503)
+    assert.equal(event.headers['Cache-Control'], 'private, no-store')
+    assert.deepEqual(response, {
+      error: {
+        code: 'DEPENDENCY_UNAVAILABLE',
+        message: 'This service is temporarily unavailable. Try again shortly.',
+        requestId: event.headers['X-Request-Id'],
+        retryable: true,
+      },
+    })
+    const [[log]] = console.error.mock.calls.map((call) => call.arguments)
+    assert.equal(JSON.parse(log).reason, reason)
+    assert.doesNotMatch(log, /fixture-token/)
+  })
+}
+
+test('the update verifier prints a version and no update for readable channels', async (t) => {
+  process.env.CASEPACKET_RELEASES_GITHUB_TOKEN = 'fixture-token'
+  t.after(() => delete process.env.CASEPACKET_RELEASES_GITHUB_TOKEN)
+  const log = t.mock.method(console, 'log', () => {})
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/releases/latest'))
+      return Response.json(release('v1.2.3', 'CasePacket', ['darwin-aarch64']))
+    if (url.endsWith('/releases/assets/1'))
+      return Response.json({
+        version: '1.2.3',
+        platforms: { 'darwin-aarch64': { signature: 'fixture' } },
+      })
+    if (url.endsWith('/releases?per_page=1')) return Response.json([])
+    assert.match(url, /\/contents\//)
+    return new Response(null, { status: 404 })
+  })
+  assert.equal(await verifyDesktopUpdates(), true)
+  assert.deepEqual(
+    log.mock.calls.map((call) => call.arguments),
+    [['unsigned: no update'], ['stable: 1.2.3']],
+  )
+})
+
+test('the update verifier CLI exits non-zero and prints a safe fix for each failed channel', () => {
+  const mock = 'globalThis.fetch = async () => new Response(null, { status: 404 })'
+  assert.throws(
+    () =>
+      execFileSync(
+        process.execPath,
+        [
+          '--import',
+          `data:text/javascript,${encodeURIComponent(mock)}`,
+          'scripts/verify-updates.mjs',
+        ],
+        {
+          cwd: new URL('../', import.meta.url),
+          env: { ...process.env, CASEPACKET_RELEASES_GITHUB_TOKEN: 'fixture-token' },
+          encoding: 'utf8',
+          stdio: 'pipe',
+        },
+      ),
+    (error) => {
+      assert.equal(error.status, 1)
+      assert.equal(error.stdout, '')
+      const fix =
+        'release_repo_inaccessible. The token cannot read Envsoftio/advocate_app. Give it Contents: Read-only on that repository.'
+      assert.equal(error.stderr, `unsigned: ${fix}\nstable: ${fix}\n`)
+      return true
+    },
+  )
 })

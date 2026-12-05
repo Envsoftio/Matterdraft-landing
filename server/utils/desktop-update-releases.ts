@@ -67,15 +67,15 @@ async function channelRelease(channel: UpdateChannel, requestedPlatform?: Update
     typeof file.content !== 'string' ||
     file.content.length > 350_000
   )
-    applicationFailure(503)
+    applicationFailure(503, 'release_feed_invalid')
   let version: unknown
   try {
     version = JSON.parse(Buffer.from(file.content, 'base64').toString()).version
   } catch {
-    applicationFailure(503)
+    applicationFailure(503, 'release_feed_invalid')
   }
   if (typeof version !== 'string' || !matchesChannel(channel, `v${version}`))
-    applicationFailure(503)
+    applicationFailure(503, 'release_feed_invalid')
   return releaseByTag(channel, `v${version}`)
 }
 
@@ -92,7 +92,7 @@ export async function getDesktopUpdateManifest(
   )
     return null
   const metadata = findReleaseAsset(release, 'latest.json')
-  if (!metadata) applicationFailure(503)
+  if (!metadata) applicationFailure(503, 'release_feed_invalid')
   const payload = (await readReleaseManifest(metadata)) as {
     version?: unknown
     notes?: unknown
@@ -100,14 +100,15 @@ export async function getDesktopUpdateManifest(
     platforms?: Partial<Record<UpdatePlatform, { signature?: unknown }>>
   } | null
   const version = release.tag_name.slice(1)
-  if (payload?.version !== version) applicationFailure(503)
+  if (payload?.version !== version) applicationFailure(503, 'release_feed_invalid')
   const platforms = Object.fromEntries(
     (Object.keys(updatePackages) as UpdatePlatform[]).flatMap((platform) => {
       const entry = payload.platforms?.[platform]
       const asset = updateAsset(release, platform)
       if (entry === undefined && !asset && !requiredPlatforms.has(platform)) return []
       const signature = entry?.signature
-      if (typeof signature !== 'string' || !signature.trim() || !asset) applicationFailure(503)
+      if (typeof signature !== 'string' || !signature.trim() || !asset)
+        applicationFailure(503, 'release_feed_invalid')
       const path = `/api/desktop/updates/${channel}/${release.tag_name}/${platform}`
       return [[platform, { signature, url: new URL(path, portalOrigin).href }]]
     }),
@@ -131,6 +132,6 @@ export async function getDesktopUpdateAsset(
   const release = await releaseByTag(channel, tag)
   if (!release) applicationFailure(404)
   const asset = updateAsset(release, platform)
-  if (!asset) applicationFailure(404)
+  if (!asset) applicationFailure(404, 'release_feed_invalid')
   return asset
 }
