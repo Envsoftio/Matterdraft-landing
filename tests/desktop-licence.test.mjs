@@ -296,32 +296,62 @@ test('trial computer removal blocks refresh and a replacement allowance can be r
   assert.equal((await issue('personal', 'owner', 'refresh', now + 6, devices[2])).status, 'active')
 })
 
-for (const overlaps of [false, true]) {
-  test(`signed paid webhook ${overlaps ? 'queues behind a staff term' : 'issues one purchased term'}`, async (t) => {
-    const { db, claims, issue } = await fixture(t)
-    const env = {
-      RAZORPAY_KEY_ID: 'rzp_test_fixture',
-      RAZORPAY_KEY_SECRET: 'key-fixture',
-      RAZORPAY_WEBHOOK_SECRET: 'webhook-fixture',
-    }
-    for (const [name, value] of Object.entries(env)) {
-      const previous = process.env[name]
-      t.after(() =>
-        previous === undefined ? delete process.env[name] : (process.env[name] = previous),
-      )
-      process.env[name] = value
-    }
+async function signedCheckout(t) {
+  const context = await fixture(t)
+  const { db } = context
+  const env = {
+    RAZORPAY_KEY_ID: 'rzp_test_fixture',
+    RAZORPAY_KEY_SECRET: 'key-fixture',
+    RAZORPAY_WEBHOOK_SECRET: 'webhook-fixture',
+  }
+  for (const [name, value] of Object.entries(env)) {
+    const previous = process.env[name]
+    t.after(() =>
+      previous === undefined ? delete process.env[name] : (process.env[name] = previous),
+    )
+    process.env[name] = value
+  }
 
-    const at = Date.now()
-    const solo = (await listLicencePlans(db, 'personal'))
-      .map(staffPlan)
-      .find(({ id }) => id === 'launch-solo')
-    const purchase = await reservePurchase(db, 'personal', 'owner', {
-      planId: 'launch-solo',
-      revision: solo.revision,
-      quantity: 2,
+  const links = new Map()
+  const provider = t.mock.method(globalThis, 'fetch', async (url) => {
+    const link = links.get(url)
+    assert.ok(link, 'Only synthetic payment links are fetched')
+    return Response.json(link)
+  })
+  const terms = async (accountId) =>
+    (
+      await db.execute({
+        sql: 'SELECT * FROM licence_term WHERE account_id=? ORDER BY starts_at, created_at, id',
+        args: [accountId],
+      })
+    ).rows
+  async function reserve(accountId, quantity = accountId === 'personal' ? 2 : 3) {
+    const plan = (
+      await listLicencePlans(db, accountId === 'personal' ? 'personal' : 'organisation')
+    ).map(staffPlan)[0]
+    const purchase = await reservePurchase(db, accountId, 'owner', {
+      planId: plan.id,
+      revision: plan.revision,
+      quantity,
     })
-    const link = { id: 'plink_fixture', reference_id: purchase.id }
+    const paidAt = Math.ceil(purchase.created_at / 1000) * 1000 + 1000
+    const key = links.size + 1
+    const link = { id: 'plink_fixture' + key, reference_id: purchase.id }
+    links.set('https://api.razorpay.com/v1/payment_links/' + link.id, {
+      ...link,
+      amount: purchase.total_amount,
+      currency: 'INR',
+      status: 'paid',
+      amount_paid: purchase.total_amount,
+      payments: [
+        {
+          status: 'captured',
+          amount: purchase.total_amount,
+          payment_id: 'pay_fixture' + key,
+          created_at: paidAt / 1000,
+        },
+      ],
+    })
     const bytes = Buffer.from(
       JSON.stringify({
         event: 'payment_link.paid',
@@ -329,61 +359,126 @@ for (const overlaps of [false, true]) {
       }),
     )
     const signature = createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(bytes).digest('hex')
-    if (overlaps) {
-      await changeLicenceTerm(
-        db,
-        'personal',
-        'staff',
-        {
-          ...term,
-          startsAt: at,
-          endsAt: at + oneDay,
-        },
-        at,
-      )
+    return {
+      paidAt,
+      webhook: (signed = signature) => handlePaymentWebhook(db, bytes, signed),
+      purchased: async () =>
+        (await terms(accountId)).find((row) => row.purchase_id === purchase.id),
     }
-    const provider = t.mock.method(globalThis, 'fetch', async (url) => {
-      assert.equal(url, 'https://api.razorpay.com/v1/payment_links/plink_fixture')
-      return Response.json({
-        ...link,
-        amount: purchase.total_amount,
-        currency: 'INR',
-        status: 'paid',
-        amount_paid: purchase.total_amount,
-        payments: [
-          {
-            status: 'captured',
-            amount: purchase.total_amount,
-            payment_id: 'pay_fixture',
-            created_at: Math.floor(at / 1000),
-          },
-        ],
-      })
-    })
-    await assert.rejects(
-      handlePaymentWebhook(db, bytes, '0'.repeat(64)),
-      (error) => classifyFailure(error) === 'ACCESS_DENIED',
-    )
-    assert.equal(provider.mock.callCount(), 0)
-    assert.deepEqual(await handlePaymentWebhook(db, bytes, signature), { received: true })
-    assert.deepEqual(await handlePaymentWebhook(db, bytes, signature), { received: true })
-    assert.equal(provider.mock.callCount(), 1)
-
-    const {
-      rows: [paid],
-    } = await db.execute("SELECT * FROM licence_purchase WHERE status='paid'")
-    const { rows: terms } = await db.execute('SELECT * FROM licence_term ORDER BY starts_at')
-    assert.equal(paid.id, purchase.id)
-    assert.equal(terms.length, overlaps ? 2 : 1)
-    const bought = terms.at(-1)
-    assert.equal(bought.source, 'purchase')
-    assert.equal(bought.purchase_id, paid.id)
-    assert.equal(bought.starts_at, overlaps ? terms[0].ends_at : purchase.created_at)
-    assert.equal(bought.ends_at, paid.paid_through)
-    if (overlaps) assert.equal((await currentLicenceTerm(db, 'personal', at)).source, 'staff_grant')
-    const result = await issue('personal', 'owner', 'activate', bought.starts_at)
-    assert.equal(result.status, 'active')
-    assert.equal(claims(result.grant).kind, 'licence')
-    assert.equal(claims(result.grant).version, 4)
-  })
+  }
+  return { ...context, provider, terms, reserve }
 }
+
+test('signed payment starts immediately, ends the current staff grant and revokes overlapping scheduled staff access', async (t) => {
+  const { db, claims, issue, provider, terms, reserve } = await signedCheckout(t)
+  const before = Math.floor(Date.now() / 1000) * 1000
+  const grant = (startsAt, endsAt) =>
+    changeLicenceTerm(db, 'personal', 'staff', { ...term, startsAt, endsAt }, before)
+  const running = await grant(before - oneDay, before + 5 * oneDay)
+  const scheduled = await grant(before + 6 * oneDay, before + 10 * oneDay)
+  const later = await grant(before + 60 * oneDay, before + 90 * oneDay)
+  assert.equal(
+    (await issue('personal', 'owner', 'activate', before)).expiresAt,
+    before + 5 * oneDay,
+  )
+  const payment = await reserve('personal')
+  await assert.rejects(
+    payment.webhook('0'.repeat(64)),
+    (error) => classifyFailure(error) === 'ACCESS_DENIED',
+  )
+  assert.equal(provider.mock.callCount(), 0)
+  assert.equal(await payment.purchased(), undefined)
+  assert.deepEqual(await payment.webhook(), { received: true })
+  const bought = await payment.purchased()
+  const all = await terms('personal')
+  assert.equal(bought.source, 'purchase')
+  assert.equal(bought.starts_at, payment.paidAt)
+  assert.equal((await currentLicenceTerm(db, 'personal', payment.paidAt)).id, bought.id)
+  assert.equal(all.find(({ id }) => id === running.id).ends_at, before + 5 * oneDay)
+  const ended = all.find((row) => row.supersedes_id === running.id)
+  assert.equal(ended.ends_at, payment.paidAt)
+  assert.equal(ended.revoked_at, null)
+  assert.equal(ended.created_by_user_id, 'owner')
+  const revoked = all.find((row) => row.supersedes_id === scheduled.id)
+  assert.ok(revoked.revoked_at > 0)
+  assert.equal(revoked.created_by_user_id, 'owner')
+  assert.ok(!all.some((row) => row.supersedes_id === later.id))
+
+  const result = await issue('personal', 'owner', 'refresh', payment.paidAt)
+  assert.equal(result.status, 'active')
+  const grantClaims = claims(result.grant)
+  assert.equal(grantClaims.kind, 'licence')
+  assert.equal(grantClaims.version, 4)
+  assert.ok(result.expiresAt > before + 5 * oneDay)
+
+  const audit = async () =>
+    (
+      await db.execute({
+        sql: "SELECT event_type,actor_user_id FROM audit_event WHERE actor_user_id='owner' AND event_type IN ('licence_term.revise','licence_term.revoke','licence_purchase.paid') ORDER BY event_type",
+      })
+    ).rows.map((row) => [row.event_type, row.actor_user_id])
+  const events = await audit()
+  assert.deepEqual(events, [
+    ['licence_purchase.paid', 'owner'],
+    ['licence_term.revise', 'owner'],
+    ['licence_term.revoke', 'owner'],
+  ])
+  assert.deepEqual(await payment.webhook(), { received: true })
+  assert.equal(provider.mock.callCount(), 1)
+  assert.deepEqual(await terms('personal'), all)
+  assert.deepEqual(await audit(), events)
+})
+
+test('early renewal preserves paid days and ignores a staff term beyond the renewal window', async (t) => {
+  const { db, terms, reserve } = await signedCheckout(t)
+  const first = await reserve('personal')
+  await first.webhook()
+  const existing = await first.purchased()
+  const far = await changeLicenceTerm(db, 'personal', 'staff', {
+    ...term,
+    startsAt: existing.ends_at + 45 * oneDay,
+    endsAt: existing.ends_at + 60 * oneDay,
+  })
+  const renewal = await reserve('personal')
+  await renewal.webhook()
+  const bought = await renewal.purchased()
+  assert.equal(bought.starts_at, existing.ends_at)
+  assert.ok(bought.ends_at < existing.ends_at + 45 * oneDay)
+  assert.ok(!(await terms('personal')).some((row) => row.supersedes_id === far.id))
+})
+
+test('a purchase with fewer seats than assigned waits for the staff grant and records why', async (t) => {
+  const { db, terms, reserve } = await signedCheckout(t)
+  const at = Date.now()
+  const { id } = await changeLicenceTerm(
+    db,
+    'firm',
+    'staff',
+    {
+      ...term,
+      seatQuantity: 4,
+      startsAt: at - oneDay,
+      endsAt: at + 5 * oneDay,
+    },
+    at,
+  )
+  for (const userId of ['owner', 'a', 'b', 'billing']) {
+    await changeOrganisationSeat(db, 'firm', 'owner', { action: 'assign', userId }, at)
+  }
+  const payment = await reserve('firm')
+  await payment.webhook()
+  assert.equal((await payment.purchased()).starts_at, at + 5 * oneDay)
+  assert.equal((await currentLicenceTerm(db, 'firm', payment.paidAt)).id, id)
+  assert.ok(!(await terms('firm')).some((row) => row.supersedes_id === id))
+  const {
+    rows: [event],
+  } = await db.execute(
+    "SELECT actor_user_id,event_detail FROM audit_event WHERE event_type='licence_purchase.deferred_for_assigned_seats'",
+  )
+  assert.equal(event.actor_user_id, 'owner')
+  assert.deepEqual(JSON.parse(event.event_detail), {
+    assigned: 4,
+    quantity: 3,
+    startsAt: at + 5 * oneDay,
+  })
+})

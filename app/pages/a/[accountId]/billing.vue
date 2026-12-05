@@ -233,6 +233,9 @@ onMounted(() => {
         >
           <h2 id="licence-term-heading" class="title-3">Current licence</h2>
           <p>
+            {{ data.licenceTerm.source === 'purchase' ? 'Purchased term' : 'Staff-granted term' }}
+          </p>
+          <p>
             Access through
             <NuxtTime
               :datetime="data.licenceTerm.endsAt"
@@ -242,6 +245,9 @@ onMounted(() => {
             />
             IST. {{ data.licenceTerm.seatQuantity }}
             {{ data.licenceTerm.seatQuantity === 1 ? 'seat' : 'seats' }}.
+          </p>
+          <p v-if="data.staffTermEnded" class="body-6">
+            Staff-granted access ended when this purchased term began.
           </p>
         </section>
         <section
@@ -508,8 +514,20 @@ onMounted(() => {
                   Enter a whole number from {{ plan.minimumDevices }} to
                   {{ data.maxDeviceQuantity }} to calculate your total.
                 </p>
+                <p v-if="data.licenceTerm?.source === 'staff_grant'" class="body-6">
+                  <template v-if="Number(quantity(plan)) < data.assignedSeats">
+                    Your current term will stay in place until it ends because this plan has fewer
+                    seats than you have people assigned.
+                  </template>
+                  <template v-else>
+                    Your current term ends when payment is confirmed and your purchased term starts.
+                    Any unused staff-granted days expire.
+                  </template>
+                </p>
+                <p v-else-if="data.licenceTerm?.source === 'purchase'" class="body-6">
+                  Your new term starts after your existing paid access ends.
+                </p>
                 <button
-                  v-if="data.canPurchase"
                   type="submit"
                   class="workspace-primary button-sm"
                   :disabled="busy || !validQuantity(plan)"

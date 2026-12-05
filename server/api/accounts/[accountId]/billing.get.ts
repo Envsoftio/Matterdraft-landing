@@ -7,29 +7,43 @@ import { getLicenceTrial, licenceTrialsEnabled } from '../../../utils/licence-tr
 import { accountPurchases, maxDeviceQuantity } from '../../../utils/licence-purchases'
 import { checkoutEnabled } from '../../../utils/razorpay-payment-links'
 import { listPrepaidDiscounts, publicDiscount } from '../../../utils/prepaid-discounts'
-import { currentLicenceTerm } from '../../../utils/licence-terms'
+import {
+  assignedLicenceSeats,
+  currentLicenceTerm,
+  staffTermEndedForPurchase,
+} from '../../../utils/licence-terms'
 
 export default applicationRoute('/api/accounts/[accountId]/billing', async (event) => {
   setHeader(event, 'Cache-Control', 'private, no-store')
   const { account } = await requireAccount(event, getRouterParam(event, 'accountId') || '')
   if (!canManageBilling(account.role)) applicationFailure(403)
-  const [plans, trial, purchases, discounts, terms] = await Promise.all([
+  const [plans, trial, purchases, discounts, term, assignedSeats] = await Promise.all([
     listLicencePlans(client, account.accountType),
     getLicenceTrial(client, account.id),
     accountPurchases(client, account.id),
     listPrepaidDiscounts(client),
     currentLicenceTerm(client, account.id),
+    assignedLicenceSeats(client, account.id),
   ])
   const trialsEnabled = licenceTrialsEnabled()
-  const canChooseTerm =
-    !terms &&
-    (!purchases.lastPayment?.paidThrough || purchases.lastPayment.paidThrough <= Date.now())
+  const canCheckout = checkoutEnabled()
+  const staffTermEnded =
+    term?.source === 'purchase' &&
+    (await staffTermEndedForPurchase(client, account.id, term.startsAt))
   return {
     ...purchases,
-    licenceTerm: terms ? { endsAt: terms.endsAt, seatQuantity: terms.seatQuantity } : null,
-    canChooseTerm,
-    canPurchase: checkoutEnabled() && canChooseTerm,
-    checkoutEnabled: checkoutEnabled(),
+    licenceTerm: term
+      ? {
+          startsAt: term.startsAt,
+          endsAt: term.endsAt,
+          seatQuantity: term.seatQuantity,
+          source: term.source,
+        }
+      : null,
+    staffTermEnded,
+    assignedSeats,
+    canPurchase: canCheckout,
+    checkoutEnabled: canCheckout,
     maxDeviceQuantity,
     plans: plans.map(publicPlan),
     discounts: discounts.map(publicDiscount),

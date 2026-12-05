@@ -95,9 +95,11 @@ async function submit() {
       <p v-if="!data.terms.length" class="mt-3 text-sm">No licence terms recorded.</p>
       <ul v-else class="mt-3 divide-y divide-casepacket-rule">
         <li v-for="term in data.terms" :key="term.id" class="py-2 text-sm">
-          {{ term.seatQuantity }} {{ term.seatQuantity === 1 ? 'seat' : 'seats' }} ·
-          {{ time.format(term.startsAt) }} to {{ time.format(term.endsAt) }} IST
+          {{ term.source === 'purchase' ? 'Purchased' : 'Staff grant' }} · {{ term.seatQuantity }}
+          {{ term.seatQuantity === 1 ? 'seat' : 'seats' }} · {{ time.format(term.startsAt) }} to
+          {{ time.format(term.endsAt) }} IST
           <span v-if="term.revokedAt"> · Revoked</span>
+          <span v-else-if="term.reason === 'Ended by verified purchase'"> · Ended by purchase</span>
         </li>
       </ul>
       <form v-if="!reviewing" class="mt-4 grid gap-3 sm:max-w-sm" @submit.prevent="preview">

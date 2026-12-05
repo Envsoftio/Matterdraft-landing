@@ -4,7 +4,7 @@ import { maximumAccessMonths, prepaidPrice } from '../../shared/utils/prepaid-pr
 import { applicationFailure } from './application-error.ts'
 import { eligibleCouponOffer, normalizeCouponCode } from './coupon-offers.ts'
 import { prepaidDiscountForTerm } from './prepaid-discounts.ts'
-import { currentLicenceTerm, purchaseTermStart, verifiedPurchaseTerm } from './licence-terms.ts'
+import { preparePurchaseTerm, verifiedPurchaseTerm } from './licence-terms.ts'
 import {
   checkoutEnabled,
   createPaymentLink,
@@ -100,8 +100,8 @@ async function pricePurchase(
         AND p.id = ? AND p.revision = ? AND p.status = 'published' AND p.monthly_device_price >= 100
         AND ? >= p.minimum_devices AND (a.account_type = 'organisation' OR ? = p.minimum_devices)
         AND NOT EXISTS (SELECT 1 FROM licence_purchase
-          WHERE account_id = a.id AND (status = 'pending' OR (status = 'paid' AND paid_through > ?)))`,
-    args: [accessMonths, accountId, buyerId, planId, revision, quantity, quantity, now],
+          WHERE account_id = a.id AND status = 'pending')`,
+    args: [accessMonths, accountId, buyerId, planId, revision, quantity, quantity],
   })
   const plan = rows[0]
   if (!plan) applicationFailure(409)
@@ -166,7 +166,6 @@ export async function reservePurchase(
   const tx = await db.transaction('write')
   try {
     const now = Date.now()
-    if (await currentLicenceTerm(tx, accountId, now)) applicationFailure(409)
     const { planId, revision, quantity, accessMonths, planName, unitPrice, quote, appliedOffer } =
       await pricePurchase(tx, accountId, buyerId, input, now)
     if (
@@ -230,10 +229,6 @@ async function reconcileLink(db: Client, row: Row, link: PaymentLink) {
   )
     applicationFailure(503)
 
-  await db.execute({
-    sql: "UPDATE licence_purchase SET link_id = ? WHERE id = ? AND status = 'pending' AND link_id IS NULL",
-    args: [link.id, id],
-  })
   if (link.status === 'paid') {
     const payment = link.payments?.find(
       (entry) =>
@@ -248,22 +243,30 @@ async function reconcileLink(db: Client, row: Row, link: PaymentLink) {
     // A staff grant may have been made while the payment link was open.
     const tx = await db.transaction('write')
     try {
-      const start = await purchaseTermStart(
+      const {
+        rows: [pending],
+      } = await tx.execute({
+        sql: "SELECT link_id FROM licence_purchase WHERE id=? AND status='pending'",
+        args: [id],
+      })
+      if (!pending) return null
+      if (pending.link_id && pending.link_id !== link.id) applicationFailure(503)
+      const months = Number(row.access_months)
+      const { start, end } = await preparePurchaseTerm(
         tx,
-        String(row.account_id),
-        paidFrom,
-        endOfAccess(paidFrom, Number(row.access_months)),
+        {
+          id,
+          accountId: String(row.account_id),
+          buyerId: String(row.buyer_id),
+          quantity: Number(row.quantity),
+          paidAt: paidFrom,
+        },
+        (start) => endOfAccess(start, months),
       )
       await tx.execute({
-        sql: `UPDATE licence_purchase SET status = 'paid', payment_id = ?, paid_from = ?, paid_through = ?
-          WHERE id = ? AND status = 'pending' AND link_id = ?`,
-        args: [
-          payment.payment_id,
-          start,
-          endOfAccess(start, Number(row.access_months)),
-          id,
-          link.id,
-        ],
+        sql: `UPDATE licence_purchase SET status = 'paid', link_id = ?, payment_id = ?, paid_from = ?, paid_through = ?
+          WHERE id = ? AND status = 'pending'`,
+        args: [link.id, payment.payment_id, start, end, id],
       })
       await tx.execute({
         sql: `INSERT INTO audit_event (id, account_id, actor_user_id, event_type, subject_type, subject_id, event_detail, created_at)
@@ -299,6 +302,10 @@ async function reconcileLink(db: Client, row: Row, link: PaymentLink) {
   }
   if (link.status !== 'created' || link.amount_paid !== 0) applicationFailure(503)
   if (!/^https:\/\/(rzp\.io|razorpay\.com)\//.test(link.short_url)) applicationFailure(503)
+  await db.execute({
+    sql: "UPDATE licence_purchase SET link_id = ? WHERE id = ? AND status = 'pending' AND link_id IS NULL",
+    args: [link.id, id],
+  })
   return link.short_url
 }
 

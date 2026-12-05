@@ -418,7 +418,7 @@ A customer account owner or billing manager can select 1 to 12 months of prepaid
 
 Super admins manage the tiers under **Licence plans → Prepaid discounts**. The initial tiers are 5% from 4 months, 10% from 6 months and 15% from 12 months. The discount from the longest qualifying threshold applies to the full term on all plans. Updates take effect for new checkouts. A payment link already issued retains its accepted total.
 
-The portal can recover the same payment link after an interrupted request. Confirmed payments appear in **Payment status** with the purchased term and expiry. Access runs from the payment date through the selected number of calendar months. Customers can buy a new term after expiry.
+The portal can recover the same payment link after an interrupted request. Confirmed payments appear in **Payment status** with the purchased term and expiry. Access runs for the selected number of calendar months. Customers can renew early and keep their remaining paid days.
 
 Checkout accepts test credentials only. Live collection requires desktop grant enforcement, the merchant invoice and tax configuration, refund handling and successful end to end provider verification.
 
@@ -441,7 +441,7 @@ CHROME_EXECUTABLE='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 node scripts/verify-portal.mjs --release
 ```
 
-A paid webhook can arrive after staff have granted a term while the payment link is open. If the purchase period would overlap a current or scheduled term, billing records the purchased access period starting after the latest already scheduled, valid term. The full purchased calendar duration starts then. The staff term and its seats continue until its end. Reconciliation writes the purchase and its single term together. The signed synthetic webhook tests replace the provider call with a captured-payment fixture.
+A verified payment starts the purchased term at payment time and ends an overlapping staff grant. A staff grant scheduled to begin within the paid window is revoked. Staff grants outside that window stay in place. Renewals start after overlapping purchased access, preserving its remaining days. If the purchase has fewer seats than are already assigned, overlapping staff access stays in place and the purchase is scheduled after it. Reconciliation records the purchase, its single term, staff revisions and audit events in one transaction. The signed synthetic webhook tests replace the provider call with a captured-payment fixture. The overlap update passed 91 portal tests, typecheck, formatting and the isolated build. A loopback Chrome run with synthetic test keys and a stub Razorpay response confirmed the checkout notice, the purchased term and ended staff access in Plans & billing, and purchased and ended rows on the internal customer and organisation screens.
 
 See the [December release checklist](release-checklist-2026-12.md) and [Razorpay readiness](razorpay-readiness.md) for owner actions.
 

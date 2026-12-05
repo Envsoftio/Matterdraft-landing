@@ -41,24 +41,104 @@ export async function listLicenceTerms(db: Database, accountId: string) {
   return rows.map(view)
 }
 
-export async function purchaseTermStart(
-  db: Database,
-  accountId: string,
-  start: number,
-  end: number,
-) {
+export async function assignedLicenceSeats(db: Database, accountId: string) {
   const {
-    rows: [row],
+    rows: [usage],
   } = await db.execute({
-    sql: `WITH scheduled AS (
-      SELECT t.starts_at,t.ends_at FROM licence_term t WHERE t.account_id=?1 AND
-        t.revoked_at IS NULL AND t.ends_at>?2 AND ${unsuperseded}
-    )
-    SELECT CASE WHEN EXISTS (SELECT 1 FROM scheduled WHERE starts_at<?3)
-      THEN MAX(ends_at) ELSE ?2 END AS starts_at FROM scheduled`,
-    args: [accountId, start, end],
+    sql: 'SELECT COUNT(*) AS assigned FROM licence_seat_assignment WHERE account_id=? AND ended_at IS NULL',
+    args: [accountId],
   })
-  return Number(row!.starts_at)
+  return Number(usage?.assigned)
+}
+
+export const staffTermPurchaseReason = 'Ended by verified purchase'
+
+export async function staffTermEndedForPurchase(db: Database, accountId: string, startsAt: number) {
+  const { rows } = await db.execute({
+    sql: `SELECT 1 FROM licence_term t WHERE t.account_id=? AND t.source='staff_grant'
+      AND t.ends_at=? AND t.reason=? AND t.revoked_at IS NULL AND ${unsuperseded} LIMIT 1`,
+    args: [accountId, startsAt, staffTermPurchaseReason],
+  })
+  return rows.length > 0
+}
+
+export async function preparePurchaseTerm(
+  db: Database,
+  purchase: { id: string; accountId: string; buyerId: string; quantity: number; paidAt: number },
+  endOfTerm: (start: number) => number,
+) {
+  const { id, accountId, buyerId, quantity, paidAt } = purchase
+  const { rows } = await db.execute({
+    sql: `SELECT t.* FROM licence_term t WHERE t.account_id=? AND t.revoked_at IS NULL
+      AND t.ends_at>? AND ${unsuperseded} ORDER BY t.starts_at,t.ends_at`,
+    args: [accountId, paidAt],
+  })
+  const assigned = await assignedLicenceSeats(db, accountId)
+  let start = paidAt
+  let preservedStaffTerm = false
+  for (const term of rows) {
+    if (Number(term.starts_at) >= endOfTerm(start)) break
+    if (Number(term.ends_at) <= start) continue
+    if (term.source === 'purchase' || assigned > quantity) {
+      start = Number(term.ends_at)
+      if (term.source === 'staff_grant') preservedStaffTerm = true
+    }
+  }
+  const end = endOfTerm(start)
+  const recordedAt = Date.now()
+  if (preservedStaffTerm) {
+    await audit(
+      db,
+      accountId,
+      buyerId,
+      'licence_purchase.deferred_for_assigned_seats',
+      'licence_purchase',
+      id,
+      { assigned, quantity, startsAt: start },
+      recordedAt,
+    )
+  }
+  for (const term of rows) {
+    if (
+      term.source !== 'staff_grant' ||
+      Number(term.starts_at) >= end ||
+      Number(term.ends_at) <= start
+    )
+      continue
+    const revoke = Number(term.starts_at) >= start
+    const revisionId = randomUUID()
+    const endsAt = revoke ? Number(term.ends_at) : start
+    await db.execute({
+      sql: `INSERT INTO licence_term
+        (id,account_id,seat_quantity,starts_at,ends_at,source,reference,reason,created_by_user_id,created_at,supersedes_id,revoked_at,revocation_reason)
+        VALUES (?,?,?,?,?,'staff_grant',?,?,?,?,?,?,?)`,
+      args: [
+        revisionId,
+        accountId,
+        term.seat_quantity!,
+        term.starts_at!,
+        endsAt,
+        term.reference!,
+        staffTermPurchaseReason,
+        buyerId,
+        recordedAt,
+        term.id!,
+        revoke ? recordedAt : null,
+        revoke ? staffTermPurchaseReason : null,
+      ],
+    })
+    await audit(
+      db,
+      accountId,
+      buyerId,
+      revoke ? 'licence_term.revoke' : 'licence_term.revise',
+      'licence_term',
+      revisionId,
+      { previousId: term.id, purchaseId: id, endsAt, reason: staffTermPurchaseReason },
+      recordedAt,
+    )
+  }
+  return { start, end }
 }
 
 export function verifiedPurchaseTerm(purchaseId: string, capturedAt: number) {
@@ -164,13 +244,7 @@ export async function changeLicenceTerm(
         args: [accountId, String(previous?.id ?? ''), end, start],
       })
       if (collision) applicationFailure(409)
-      const {
-        rows: [usage],
-      } = await tx.execute({
-        sql: 'SELECT COUNT(*) AS assigned FROM licence_seat_assignment WHERE account_id=? AND ended_at IS NULL',
-        args: [accountId],
-      })
-      if (Number(usage?.assigned) > quantity) applicationFailure(409)
+      if ((await assignedLicenceSeats(tx, accountId)) > quantity) applicationFailure(409)
     }
     const id = randomUUID()
     await tx.execute({
